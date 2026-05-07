@@ -1,0 +1,21 @@
+# backend/app/schemas/auth.py
+from pydantic import BaseModel
+
+
+class SessionLoginRequest(BaseModel):
+    session_code: str
+    password: str
+
+
+class StudentInfo(BaseModel):
+    student_id: str
+    name: str
+    defense_order: int
+
+
+class SessionLoginResponse(BaseModel):
+    jwt_token: str
+    session_id: str
+    panelist_id: str
+    rubric_config: dict | None
+    student_list: list[StudentInfo]
