@@ -1,0 +1,5 @@
+# backend/app/models/__init__.py
+from app.models.user import User
+from app.models.rubric import Rubric
+from app.models.session import Session, SessionPanelist
+from app.models.student import Student
