@@ -88,19 +88,12 @@ function SessionDashboard() {
   const isAuthenticated = Boolean(
     sessionStorage.getItem('jwt') ?? sessionStorage.getItem('jwt_token'),
   )
-  const {
-    sessionId,
-    panelistId,
-    defenseTitle,
-    rubricConfig,
-    studentList,
-  } = useSessionStore((state) => ({
-    sessionId: state.sessionId,
-    panelistId: state.panelistId,
-    defenseTitle: state.defenseTitle,
-    rubricConfig: state.rubricConfig,
-    studentList: state.studentList,
-  }))
+  
+  const sessionId     = useSessionStore((state) => state.sessionId)
+  const panelistId    = useSessionStore((state) => state.panelistId)
+  const defenseTitle  = useSessionStore((state) => state.defenseTitle)
+  const rubricConfig  = useSessionStore((state) => state.rubricConfig)
+  const studentList   = useSessionStore((state) => state.studentList)
 
   useEffect(() => {
     if (!sessionStorage.getItem('jwt') && !sessionStorage.getItem('jwt_token')) {
