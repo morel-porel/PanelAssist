@@ -1,26 +1,83 @@
-import { create } from 'zustand';
+import { create } from 'zustand'
+
+const initialState = {
+  sessionId: null,
+  panelistId: null,
+  defenseTitle: null,
+  rubricConfig: [],
+  studentList: [],
+  currentStudentIndex: 0,
+  submittedScores: {},
+}
+
+const readSubmittedScores = () => {
+  const storedScores = sessionStorage.getItem('submittedScores')
+
+  if (!storedScores) {
+    return {}
+  }
+
+  try {
+    return JSON.parse(storedScores)
+  } catch {
+    return {}
+  }
+}
+
+const normalizeSessionData = (data) => ({
+  sessionId: data.sessionId ?? data.session_id ?? null,
+  panelistId: data.panelistId ?? data.panelist_id ?? null,
+  defenseTitle: data.defenseTitle ?? data.defense_title ?? null,
+  rubricConfig: data.rubricConfig ?? data.rubric_config ?? [],
+  studentList: data.studentList ?? data.student_list ?? [],
+})
 
 const useSessionStore = create((set) => ({
-  session_id: null,
-  panelist_id: null,
-  rubric_config: null,
-  student_list: [],
+  ...initialState,
+
+  setSessionData: (data) =>
+    set({
+      ...normalizeSessionData(data),
+      currentStudentIndex: 0,
+    }),
 
   setSession: (data) =>
     set({
-      session_id: data.session_id,
-      panelist_id: data.panelist_id,
-      rubric_config: data.rubric_config,
-      student_list: data.student_list,
+      ...normalizeSessionData(data),
+      currentStudentIndex: 0,
     }),
 
-  clearSession: () =>
+  advanceStudent: () =>
+    set((state) => ({
+      currentStudentIndex: Math.min(
+        state.currentStudentIndex + 1,
+        Math.max(state.studentList.length - 1, 0),
+      ),
+    })),
+
+  recordSubmission: (studentId, scores) =>
+    set((state) => {
+      const submittedScores = {
+        ...state.submittedScores,
+        [studentId]: scores,
+      }
+
+      sessionStorage.setItem('submittedScores', JSON.stringify(submittedScores))
+
+      return { submittedScores }
+    }),
+
+  restoreFromStorage: () =>
     set({
-      session_id: null,
-      panelist_id: null,
-      rubric_config: null,
-      student_list: [],
+      submittedScores: readSubmittedScores(),
     }),
-}));
 
-export default useSessionStore;
+  clearSession: () => {
+    sessionStorage.removeItem('jwt')
+    sessionStorage.removeItem('jwt_token')
+    sessionStorage.removeItem('submittedScores')
+    set(initialState)
+  },
+}))
+
+export default useSessionStore
