@@ -24,22 +24,26 @@ const readSubmittedScores = () => {
   }
 }
 
+const normalizeSessionData = (data) => ({
+  sessionId: data.sessionId ?? data.session_id ?? null,
+  panelistId: data.panelistId ?? data.panelist_id ?? null,
+  defenseTitle: data.defenseTitle ?? data.defense_title ?? null,
+  rubricConfig: data.rubricConfig ?? data.rubric_config ?? [],
+  studentList: data.studentList ?? data.student_list ?? [],
+})
+
 const useSessionStore = create((set) => ({
   ...initialState,
 
-  setSessionData: ({
-    sessionId,
-    panelistId,
-    defenseTitle,
-    rubricConfig,
-    studentList,
-  }) =>
+  setSessionData: (data) =>
     set({
-      sessionId,
-      panelistId,
-      defenseTitle,
-      rubricConfig,
-      studentList,
+      ...normalizeSessionData(data),
+      currentStudentIndex: 0,
+    }),
+
+  setSession: (data) =>
+    set({
+      ...normalizeSessionData(data),
       currentStudentIndex: 0,
     }),
 
@@ -70,6 +74,7 @@ const useSessionStore = create((set) => ({
 
   clearSession: () => {
     sessionStorage.removeItem('jwt')
+    sessionStorage.removeItem('jwt_token')
     sessionStorage.removeItem('submittedScores')
     set(initialState)
   },

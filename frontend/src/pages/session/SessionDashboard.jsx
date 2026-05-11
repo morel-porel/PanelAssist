@@ -85,7 +85,9 @@ function ScoreSubmitBarStub({ studentName }) {
 
 function SessionDashboard() {
   const navigate = useNavigate()
-  const isAuthenticated = Boolean(sessionStorage.getItem('jwt'))
+  const isAuthenticated = Boolean(
+    sessionStorage.getItem('jwt') ?? sessionStorage.getItem('jwt_token'),
+  )
   const {
     sessionId,
     panelistId,
@@ -101,7 +103,7 @@ function SessionDashboard() {
   }))
 
   useEffect(() => {
-    if (!sessionStorage.getItem('jwt')) {
+    if (!sessionStorage.getItem('jwt') && !sessionStorage.getItem('jwt_token')) {
       navigate('/', { replace: true })
     }
   }, [navigate])
