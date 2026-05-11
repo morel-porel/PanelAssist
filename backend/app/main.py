@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.api.routes import auth  # ADD THIS
+from app.api.routes import stream # ADD from Task 2.1
 
 app = FastAPI(title="PanelAssist API", version="1.0.0")
 
@@ -13,6 +14,7 @@ app.add_middleware(
 )
 
 app.include_router(auth.router)  # ADD THIS
+app.include_router(stream.router) # ADD from Task 2.1
 
 @app.get("/")
 def root():
