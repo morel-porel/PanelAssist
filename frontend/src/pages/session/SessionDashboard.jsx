@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import useSessionStore from '../../store/sessionStore'
+import TranscriptPanel from './TranscriptPanel'
 
 const defaultCriteria = [
   'Clarity',
@@ -14,24 +15,6 @@ function StubLabel({ children }) {
     <span className="inline-flex w-fit rounded-sm border border-[#D5D3CC] bg-[#F0EFEA] px-2 py-1 text-xs font-semibold uppercase tracking-wide text-[#245f48]">
       {children}
     </span>
-  )
-}
-
-function TranscriptPanelStub() {
-  return (
-    <section className="flex h-full min-h-0 flex-1 flex-col border-r border-[#D5D3CC] bg-white">
-      <div className="border-b border-[#D5D3CC] px-6 py-4">
-        <StubLabel>TranscriptPanel stub - replace in Task 5.1</StubLabel>
-      </div>
-      <div className="flex min-h-0 flex-1 items-center justify-center p-6 text-center text-[#245f48]">
-        <div>
-          <p className="text-lg font-semibold">Live transcript placeholder</p>
-          <p className="mt-2 text-sm text-[#245f48]/75">
-            Real-time defense transcript stream will appear here.
-          </p>
-        </div>
-      </div>
-    </section>
   )
 }
 
@@ -134,7 +117,7 @@ function SessionDashboard() {
         data-panelist-id={panelistId ?? ''}
         data-session-id={sessionId ?? ''}
       >
-        <TranscriptPanelStub />
+        <TranscriptPanel />
         <RubricScoringPanelStub rubricConfig={rubricConfig} />
       </main>
 
