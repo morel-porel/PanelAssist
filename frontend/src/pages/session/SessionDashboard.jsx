@@ -1,6 +1,7 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import useSessionStore from '../../store/sessionStore'
+import { startCapture, stopCapture } from '../../services/AudioCaptureService'
 
 const defaultCriteria = [
   'Clarity',
@@ -83,8 +84,18 @@ function ScoreSubmitBarStub({ studentName }) {
   )
 }
 
+function MicrophoneWarningBanner() {
+  return (
+    <div className="rounded-md border border-[#F87171] bg-[#FEE2E2] px-4 py-3 text-sm text-[#991B1B] shadow-sm">
+      <strong className="font-semibold">Microphone access denied.</strong>
+      <p className="mt-1">Please allow microphone permission in your browser settings to enable live audio capture.</p>
+    </div>
+  )
+}
+
 function SessionDashboard() {
   const navigate = useNavigate()
+  const [micPermissionDenied, setMicPermissionDenied] = useState(false)
   const isAuthenticated = Boolean(
     sessionStorage.getItem('jwt') ?? sessionStorage.getItem('jwt_token'),
   )
@@ -94,6 +105,8 @@ function SessionDashboard() {
   const defenseTitle  = useSessionStore((state) => state.defenseTitle)
   const rubricConfig  = useSessionStore((state) => state.rubricConfig)
   const studentList   = useSessionStore((state) => state.studentList)
+  const currentStudent = studentList[0]
+  const currentStudentName = currentStudent?.name ?? 'No student selected'
 
   useEffect(() => {
     if (!sessionStorage.getItem('jwt') && !sessionStorage.getItem('jwt_token')) {
@@ -101,12 +114,33 @@ function SessionDashboard() {
     }
   }, [navigate])
 
+  useEffect(() => {
+    const onPermissionDenied = () => {
+      setMicPermissionDenied(true)
+    }
+
+    window.addEventListener('microphone-permission-denied', onPermissionDenied)
+
+    return () => {
+      window.removeEventListener('microphone-permission-denied', onPermissionDenied)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!sessionId) {
+      return undefined
+    }
+
+    startCapture({ sessionId, studentId: currentStudent?.id })
+
+    return () => {
+      stopCapture()
+    }
+  }, [sessionId, currentStudent?.id])
+
   if (!isAuthenticated) {
     return null
   }
-
-  const currentStudent = studentList[0]
-  const currentStudentName = currentStudent?.name ?? 'No student selected'
 
   return (
     <div className="flex h-screen flex-col bg-[#F0EFEA] text-[#245f48]">
@@ -128,6 +162,12 @@ function SessionDashboard() {
           </span>
         </div>
       </header>
+
+      {micPermissionDenied && (
+        <div className="mx-6 mt-4">
+          <MicrophoneWarningBanner />
+        </div>
+      )}
 
       <main
         className="flex min-h-0 flex-1"
