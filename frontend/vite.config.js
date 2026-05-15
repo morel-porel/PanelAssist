@@ -7,4 +7,13 @@ export default defineConfig({
     react(),
     tailwindcss(),
   ],
+  server: {
+    proxy: {
+      '/api': 'http://localhost:8000',
+      '/stream': {
+        target: 'ws://localhost:8000',
+        ws: true,
+      },
+    },
+  },
 })

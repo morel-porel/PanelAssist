@@ -68,15 +68,6 @@ function ScoreSubmitBarStub({ studentName }) {
     )
 }
 
-function MicrophoneWarningBanner() {
-  return (
-    <div className="rounded-md border border-[#F87171] bg-[#FEE2E2] px-4 py-3 text-sm text-[#991B1B] shadow-sm">
-      <strong className="font-semibold">Microphone access denied.</strong>
-      <p className="mt-1">Please allow microphone permission in your browser settings to enable live audio capture.</p>
-    </div>
-  )
-}
-
 function SessionDashboard() {
   const navigate = useNavigate()
   const [micPermissionDenied, setMicPermissionDenied] = useState(false)
@@ -92,15 +83,11 @@ function SessionDashboard() {
   const currentStudent = studentList[0]
   const currentStudentName = currentStudent?.name ?? 'No student selected'
 
-    useEffect(() => {
-        if (!sessionStorage.getItem('jwt') && !sessionStorage.getItem('jwt_token')) {
-            navigate('/', { replace: true })
-        }
-    }, [navigate])
-
-    if (!isAuthenticated) {
-        return null
+  useEffect(() => {
+    if (!sessionStorage.getItem('jwt') && !sessionStorage.getItem('jwt_token')) {
+      navigate('/', { replace: true })
     }
+  }, [navigate])
 
   useEffect(() => {
     const onPermissionDenied = () => {
@@ -153,7 +140,7 @@ function SessionDashboard() {
 
       {micPermissionDenied && (
         <div className="mx-6 mt-4">
-          <MicrophoneWarningBanner />
+          <MicrophoneWarningBanner visible={micPermissionDenied} />
         </div>
       )}
 
@@ -162,13 +149,13 @@ function SessionDashboard() {
         data-panelist-id={panelistId ?? ''}
         data-session-id={sessionId ?? ''}
       >
-        <TranscriptPanelStub />
+        <TranscriptPanel />
         <RubricScoringPanelStub rubricConfig={rubricConfig} />
       </main>
 
-            <ScoreSubmitBarStub studentName={currentStudentName} />
-        </div>
-    )
+      <ScoreSubmitBarStub studentName={currentStudentName} />
+    </div>
+  )
 }
 
 export default SessionDashboard
