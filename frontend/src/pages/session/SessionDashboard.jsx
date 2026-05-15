@@ -1,6 +1,7 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import useSessionStore from '../../store/sessionStore'
+import { startCapture, stopCapture } from '../../services/AudioCaptureService'
 import TranscriptPanel from './TranscriptPanel'
 import MicrophoneWarningBanner from '../../component/ui/MicrophoneWarningBanner'
 
@@ -67,17 +68,29 @@ function ScoreSubmitBarStub({ studentName }) {
     )
 }
 
-function SessionDashboard() {
-    const navigate = useNavigate()
-    const isAuthenticated = Boolean(
-        sessionStorage.getItem('jwt') ?? sessionStorage.getItem('jwt_token'),
-    )
+function MicrophoneWarningBanner() {
+  return (
+    <div className="rounded-md border border-[#F87171] bg-[#FEE2E2] px-4 py-3 text-sm text-[#991B1B] shadow-sm">
+      <strong className="font-semibold">Microphone access denied.</strong>
+      <p className="mt-1">Please allow microphone permission in your browser settings to enable live audio capture.</p>
+    </div>
+  )
+}
 
-    const sessionId    = useSessionStore((state) => state.sessionId)
-    const panelistId   = useSessionStore((state) => state.panelistId)
-    const defenseTitle = useSessionStore((state) => state.defenseTitle)
-    const rubricConfig = useSessionStore((state) => state.rubricConfig)
-    const studentList  = useSessionStore((state) => state.studentList)
+function SessionDashboard() {
+  const navigate = useNavigate()
+  const [micPermissionDenied, setMicPermissionDenied] = useState(false)
+  const isAuthenticated = Boolean(
+    sessionStorage.getItem('jwt') ?? sessionStorage.getItem('jwt_token'),
+  )
+  
+  const sessionId     = useSessionStore((state) => state.sessionId)
+  const panelistId    = useSessionStore((state) => state.panelistId)
+  const defenseTitle  = useSessionStore((state) => state.defenseTitle)
+  const rubricConfig  = useSessionStore((state) => state.rubricConfig)
+  const studentList   = useSessionStore((state) => state.studentList)
+  const currentStudent = studentList[0]
+  const currentStudentName = currentStudent?.name ?? 'No student selected'
 
     useEffect(() => {
         if (!sessionStorage.getItem('jwt') && !sessionStorage.getItem('jwt_token')) {
@@ -89,40 +102,69 @@ function SessionDashboard() {
         return null
     }
 
-    const currentStudent = studentList[0]
-    const currentStudentName = currentStudent?.name ?? 'No student selected'
+  useEffect(() => {
+    const onPermissionDenied = () => {
+      setMicPermissionDenied(true)
+    }
 
-    return (
-        <div className="flex h-screen flex-col bg-[#F0EFEA] text-[#245f48]">
-            <header className="flex items-center justify-between gap-4 border-b border-[#D5D3CC] bg-white px-6 py-4">
-                <div>
-                    <p className="text-xs font-semibold uppercase tracking-wide text-[#2E7D5E]">
-                        Defense session
-                    </p>
-                    <h1 className="mt-1 text-2xl font-semibold text-[#245f48]">
-                        {defenseTitle ?? 'Untitled defense'}
-                    </h1>
-                </div>
-                <div className="flex flex-col items-end gap-1">
-                    <span className="text-xs font-semibold uppercase tracking-wide text-[#2E7D5E]">
-                        Now evaluating
-                    </span>
-                    <span className="rounded-full border border-[#2E7D5E] bg-[#2E7D5E]/10 px-3 py-1 text-sm font-semibold text-[#245f48]">
-                        {currentStudentName}
-                    </span>
-                </div>
-            </header>
+    window.addEventListener('microphone-permission-denied', onPermissionDenied)
 
-            <MicrophoneWarningBanner visible={false} />
+    return () => {
+      window.removeEventListener('microphone-permission-denied', onPermissionDenied)
+    }
+  }, [])
 
-            <main
-                className="flex min-h-0 flex-1"
-                data-panelist-id={panelistId ?? ''}
-                data-session-id={sessionId ?? ''}
-            >
-                <TranscriptPanel />
-                <RubricScoringPanelStub rubricConfig={rubricConfig} />
-            </main>
+  useEffect(() => {
+    if (!sessionId) {
+      return undefined
+    }
+
+    startCapture({ sessionId, studentId: currentStudent?.id })
+
+    return () => {
+      stopCapture()
+    }
+  }, [sessionId, currentStudent?.id])
+
+  if (!isAuthenticated) {
+    return null
+  }
+
+  return (
+    <div className="flex h-screen flex-col bg-[#F0EFEA] text-[#245f48]">
+      <header className="flex items-center justify-between gap-4 border-b border-[#D5D3CC] bg-white px-6 py-4">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wide text-[#2E7D5E]">
+            Defense session
+          </p>
+          <h1 className="mt-1 text-2xl font-semibold text-[#245f48]">
+            {defenseTitle ?? 'Untitled defense'}
+          </h1>
+        </div>
+        <div className="flex flex-col items-end gap-1">
+          <span className="text-xs font-semibold uppercase tracking-wide text-[#2E7D5E]">
+            Now evaluating
+          </span>
+          <span className="rounded-full border border-[#2E7D5E] bg-[#2E7D5E]/10 px-3 py-1 text-sm font-semibold text-[#245f48]">
+            {currentStudentName}
+          </span>
+        </div>
+      </header>
+
+      {micPermissionDenied && (
+        <div className="mx-6 mt-4">
+          <MicrophoneWarningBanner />
+        </div>
+      )}
+
+      <main
+        className="flex min-h-0 flex-1"
+        data-panelist-id={panelistId ?? ''}
+        data-session-id={sessionId ?? ''}
+      >
+        <TranscriptPanelStub />
+        <RubricScoringPanelStub rubricConfig={rubricConfig} />
+      </main>
 
             <ScoreSubmitBarStub studentName={currentStudentName} />
         </div>
