@@ -24,12 +24,17 @@ const readSubmittedScores = () => {
   }
 }
 
+const normalizeStudent = (student) => ({
+  ...student,
+  id: student.id ?? student.studentId ?? student.student_id ?? null,
+})
+
 const normalizeSessionData = (data) => ({
   sessionId: data.sessionId ?? data.session_id ?? null,
   panelistId: data.panelistId ?? data.panelist_id ?? null,
   defenseTitle: data.defenseTitle ?? data.defense_title ?? null,
   rubricConfig: data.rubricConfig ?? data.rubric_config ?? [],
-  studentList: data.studentList ?? data.student_list ?? [],
+  studentList: (data.studentList ?? data.student_list ?? []).map(normalizeStudent),
 })
 
 const useSessionStore = create((set) => ({
