@@ -10,7 +10,7 @@ export default function SessionLoginForm() {
   const [loading, setLoading] = useState(false);
 
   const navigate = useNavigate();
-  const setSession = useSessionStore((state) => state.setSession);
+  const setSession = useSessionStore((state) => state.setSessionData);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -26,13 +26,14 @@ export default function SessionLoginForm() {
       const { jwt_token, session_id, panelist_id, rubric_config, student_list } =
         response.data;
 
-      // Store JWT in sessionStorage
-      sessionStorage.setItem("jwt_token", jwt_token);
-
-      // Save session metadata to Zustand store
-      setSession({ session_id, panelist_id, rubric_config, student_list });
-
-      // Redirect to session dashboard
+      sessionStorage.setItem("jwt", jwt_token);
+      setSession({
+        sessionId: session_id,
+        panelistId: panelist_id,
+        defenseTitle: null,
+        rubricConfig: rubric_config ?? [],
+        studentList: student_list ?? [],
+    });
       navigate("/session");
 
     } catch (err) {
@@ -47,54 +48,64 @@ export default function SessionLoginForm() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50">
-      <div className="bg-white p-8 rounded-lg shadow-md w-full max-w-md">
-        <h1 className="text-2xl font-bold text-gray-800 mb-2">PanelAssist</h1>
-        <p className="text-gray-500 mb-6 text-sm">Enter your session credentials to join.</p>
+    <div className="min-h-screen flex items-center justify-center bg-[#F0EFEA]">
+      <div className="bg-white rounded-xl shadow-md w-full max-w-sm overflow-hidden">
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        {/* Header */}
+        <div className="bg-[#245f48] px-6 py-4">
+          <p className="text-xs font-semibold uppercase tracking-wide text-[#a8c5b8]">
+            Login screen
+          </p>
+          <h1 className="text-xl font-bold text-white mt-1">PanelAssist</h1>
+        </div>
+
+        {/* Form */}
+        <div className="px-6 py-6 space-y-4">
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Session Code
+            <label className="block text-sm font-medium text-[#245f48] mb-1">
+              Session code
             </label>
             <input
               type="text"
               placeholder="e.g. DEF-2526-01"
               value={sessionCode}
               onChange={(e) => setSessionCode(e.target.value)}
-              className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full border border-[#D5D3CC] rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#2E7D5E]"
               required
             />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label className="block text-sm font-medium text-[#245f48] mb-1">
               Password
             </label>
             <input
               type="password"
-              placeholder="Enter session password"
+              placeholder="••••••••"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full border border-[#D5D3CC] rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#2E7D5E]"
               required
             />
           </div>
 
-          {error && (
-            <p className="text-red-500 text-sm">{error}</p>
-          )}
-
           <button
-            type="submit"
+            type="button"
             disabled={loading}
-            className="w-full bg-blue-600 text-white py-2 rounded-md text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
+            onClick={handleSubmit}
+            className="w-full bg-[#2E7D5E] hover:bg-[#245f48] text-white py-2 rounded-md text-sm font-semibold disabled:opacity-50 transition-colors"
           >
-            {loading ? "Joining..." : "Join Session"}
+            {loading ? "Joining..." : "Join session"}
           </button>
 
-        </form>
+          {error && (
+            <div className="border border-red-200 bg-red-50 rounded-md px-3 py-2 text-sm text-red-600 text-center">
+              {error}
+            </div>
+          )}
+
+        </div>
       </div>
     </div>
   );
