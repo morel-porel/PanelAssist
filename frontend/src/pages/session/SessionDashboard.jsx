@@ -83,13 +83,13 @@ function SessionDashboard() {
   const currentStudent = studentList[0]
   const currentStudentName = currentStudent?.name ?? 'No student selected'
 
-  useEffect(() => {
-    if (!sessionStorage.getItem('jwt') && !sessionStorage.getItem('jwt_token')) {
-      navigate('/', { replace: true })
-    }
-  }, [navigate])
+    useEffect(() => {
+        if (!sessionStorage.getItem('jwt') && !sessionStorage.getItem('jwt_token')) {
+            navigate('/', { replace: true })
+        }
+    }, [navigate])
 
-  useEffect(() => {
+   useEffect(() => {
     const onPermissionDenied = () => {
       setMicPermissionDenied(true)
     }
@@ -102,16 +102,48 @@ function SessionDashboard() {
   }, [])
 
   useEffect(() => {
-    if (!sessionId) {
+    if (!sessionId || !panelistId || !currentStudent?.id) {
       return undefined
     }
 
-    startCapture({ sessionId, studentId: currentStudent?.id })
+    startCapture({
+      sessionId,
+      studentId: currentStudent?.id,
+      panelistId,
+      token: sessionStorage.getItem('jwt_token') ?? sessionStorage.getItem('jwt'),
+    })
 
     return () => {
       stopCapture()
     }
-  }, [sessionId, currentStudent?.id])
+  }, [sessionId, panelistId, currentStudent?.id])
+
+  useEffect(() => {
+    if (!sessionId || !panelistId) return undefined;
+
+    const token = sessionStorage.getItem('jwt') ?? sessionStorage.getItem('jwt_token');
+    const scoringUrl = `ws://localhost:8000/stream/scoring?session_id=${sessionId}&panelist_id=${panelistId}&token=${token}`;
+    
+    console.log("Connecting to Task 3.2 Scoring Channel...");
+    const scoringWs = new WebSocket(scoringUrl);
+
+    scoringWs.onopen = () => {
+      console.log("✅ Task 3.2 Backend Scoring Channel Connected Successfully!");
+    };
+
+    scoringWs.onmessage = (event) => {
+      const data = JSON.parse(event.data);
+      console.log("📥 Real-time Score Suggestions received on client:", data);
+    };
+
+    scoringWs.onerror = (err) => {
+      console.error("❌ Scoring WebSocket Error:", err);
+    };
+
+    return () => {
+      scoringWs.close();
+    };
+  }, [sessionId, panelistId]);
 
   if (!isAuthenticated) {
     return null

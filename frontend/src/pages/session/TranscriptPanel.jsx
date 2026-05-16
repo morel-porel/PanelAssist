@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 const TRANSCRIPT_STORAGE_KEY = 'panelassist_transcript_buffer'
-const STREAM_URL = 'ws://localhost:8000/stream/audio'
 
 function readStoredTranscript() {
   const storedTranscript = sessionStorage.getItem(TRANSCRIPT_STORAGE_KEY)
@@ -38,16 +37,6 @@ function normalizeTranscriptEvent(eventData) {
   }
 }
 
-function buildStreamUrl(jwtToken) {
-  if (!jwtToken) {
-    return STREAM_URL
-  }
-
-  const url = new URL(STREAM_URL)
-  url.searchParams.set('token', jwtToken)
-  return url.toString()
-}
-
 export default function TranscriptPanel() {
   const [isLive, setIsLive] = useState(false)
   const [segments, setSegments] = useState(readStoredTranscript)
@@ -71,34 +60,34 @@ export default function TranscriptPanel() {
   }, [segments])
 
   useEffect(() => {
-    const jwtToken =
-      sessionStorage.getItem('jwt_token') ?? sessionStorage.getItem('jwt')
-    const websocket = new WebSocket(buildStreamUrl(jwtToken))
-
-    websocket.addEventListener('open', () => {
+    const onConnected = () => {
       setIsLive(true)
-    })
+    }
 
-    websocket.addEventListener('close', () => {
+    const onDisconnected = () => {
       setIsLive(false)
-    })
+    }
 
-    websocket.addEventListener('error', () => {
-      setIsLive(false)
-    })
-
-    websocket.addEventListener('message', (event) => {
-      const segment = normalizeTranscriptEvent(event.data)
+    const onTranscriptSegment = (event) => {
+      const segment = normalizeTranscriptEvent(event.detail?.data)
 
       if (!segment?.text.trim()) {
         return
       }
 
       setSegments((currentSegments) => [...currentSegments, segment])
-    })
+    }
+
+    window.addEventListener('audio-capture-connected', onConnected)
+    window.addEventListener('audio-capture-disconnected', onDisconnected)
+    window.addEventListener('audio-capture-interruption', onDisconnected)
+    window.addEventListener('transcript-segment-received', onTranscriptSegment)
 
     return () => {
-      websocket.close()
+      window.removeEventListener('audio-capture-connected', onConnected)
+      window.removeEventListener('audio-capture-disconnected', onDisconnected)
+      window.removeEventListener('audio-capture-interruption', onDisconnected)
+      window.removeEventListener('transcript-segment-received', onTranscriptSegment)
     }
   }, [])
 

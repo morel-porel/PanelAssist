@@ -36,3 +36,7 @@ def create_session_jwt(session_id: str, panelist_id: str, rubric_config: dict | 
         "exp": expire,
     }
     return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+
+
+def decode_session_jwt(token: str) -> dict:
+    return jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
