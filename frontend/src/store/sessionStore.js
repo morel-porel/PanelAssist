@@ -1,5 +1,8 @@
 import { create } from 'zustand'
 
+const SESSION_DATA_STORAGE_KEY = 'panelassist_session_data'
+const SUBMITTED_SCORES_STORAGE_KEY = 'submittedScores'
+
 const initialState = {
   sessionId: null,
   panelistId: null,
@@ -8,20 +11,6 @@ const initialState = {
   studentList: [],
   currentStudentIndex: 0,
   submittedScores: {},
-}
-
-const readSubmittedScores = () => {
-  const storedScores = sessionStorage.getItem('submittedScores')
-
-  if (!storedScores) {
-    return {}
-  }
-
-  try {
-    return JSON.parse(storedScores)
-  } catch {
-    return {}
-  }
 }
 
 const normalizeStudent = (student) => ({
@@ -37,18 +26,52 @@ const normalizeSessionData = (data) => ({
   studentList: (data.studentList ?? data.student_list ?? []).map(normalizeStudent),
 })
 
+const readSessionData = () => {
+  const storedSessionData = sessionStorage.getItem(SESSION_DATA_STORAGE_KEY)
+
+  if (!storedSessionData) {
+    return {}
+  }
+
+  try {
+    return normalizeSessionData(JSON.parse(storedSessionData))
+  } catch {
+    return {}
+  }
+}
+
+const readSubmittedScores = () => {
+  const storedScores = sessionStorage.getItem(SUBMITTED_SCORES_STORAGE_KEY)
+
+  if (!storedScores) {
+    return {}
+  }
+
+  try {
+    return JSON.parse(storedScores)
+  } catch {
+    return {}
+  }
+}
+
+const persistSessionData = (data) => {
+  const normalizedData = normalizeSessionData(data)
+  sessionStorage.setItem(SESSION_DATA_STORAGE_KEY, JSON.stringify(normalizedData))
+  return normalizedData
+}
+
 const useSessionStore = create((set) => ({
   ...initialState,
 
   setSessionData: (data) =>
     set({
-      ...normalizeSessionData(data),
+      ...persistSessionData(data),
       currentStudentIndex: 0,
     }),
 
   setSession: (data) =>
     set({
-      ...normalizeSessionData(data),
+      ...persistSessionData(data),
       currentStudentIndex: 0,
     }),
 
@@ -67,20 +90,25 @@ const useSessionStore = create((set) => ({
         [studentId]: scores,
       }
 
-      sessionStorage.setItem('submittedScores', JSON.stringify(submittedScores))
+      sessionStorage.setItem(
+        SUBMITTED_SCORES_STORAGE_KEY,
+        JSON.stringify(submittedScores),
+      )
 
       return { submittedScores }
     }),
 
   restoreFromStorage: () =>
     set({
+      ...readSessionData(),
       submittedScores: readSubmittedScores(),
     }),
 
   clearSession: () => {
     sessionStorage.removeItem('jwt')
     sessionStorage.removeItem('jwt_token')
-    sessionStorage.removeItem('submittedScores')
+    sessionStorage.removeItem(SESSION_DATA_STORAGE_KEY)
+    sessionStorage.removeItem(SUBMITTED_SCORES_STORAGE_KEY)
     set(initialState)
   },
 }))
