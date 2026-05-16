@@ -2,8 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.api.routes import auth  # ADD THIS
 from app.api.routes import stream # ADD from Task 2.1
-from app.api.routes import scores # ADD from Task 4.1
-
+from app.api.routes import scores   # ADD from Task 4.2
 app = FastAPI(title="PanelAssist API", version="1.0.0")
 
 app.add_middleware(

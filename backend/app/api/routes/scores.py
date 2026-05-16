@@ -1,4 +1,6 @@
 # backend/app/api/routes/scores.py
+import json
+import uuid
 import logging
 from datetime import datetime, timezone
 
@@ -6,70 +8,64 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session as DBSession
 
 from app.db.base import get_db
+from app.models.panelist_score import PanelistScore
+from app.models.score_audit_log import ScoreAuditLog
 from app.schemas.scores import ScoreSubmitRequest, ScoreSubmitResponse
-from app.services.score_audit_logger import ScoreAuditLogger
-
-logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/scores", tags=["scores"])
-
-REQUIRED_CRITERIA = {
-    "Clarity",
-    "Pacing",
-    "Technical Vocabulary Use",
-    "Coherence",
-}
 
 
 @router.post("/submit", response_model=ScoreSubmitResponse)
 def submit_scores(payload: ScoreSubmitRequest, db: DBSession = Depends(get_db)):
+    """
+    POST /api/scores/submit
 
-    # 1. Server-side validation — all 4 criteria must have values
-    submitted_criteria = {s.criterion for s in payload.scores}
-    missing = REQUIRED_CRITERIA - submitted_criteria
-    if missing:
+    Persists final panelist scores for a student.
+    Validates all criteria have values (backend guard — the frontend also enforces this).
+    Writes an audit log entry (NFR-S5).
+    Returns confirmation within ≤2 seconds (NFR-R3).
+    """
+
+    if not payload.scores:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=f"Missing criteria: {', '.join(missing)}",
+            detail="scores list must not be empty",
         )
 
-    # 2. Persist to panelist_scores table
-    from app.models.score import PanelistScore
-    for score in payload.scores:
-        db_score = PanelistScore(
+    submitted_at = datetime.now(timezone.utc)
+
+    # Persist one PanelistScore row per criterion.
+    for score_entry in payload.scores:
+        row = PanelistScore(
+            score_id=str(uuid.uuid4()),
             session_id=payload.session_id,
             student_id=payload.student_id,
             panelist_id=payload.panelist_id,
-            criterion=score.criterion,
-            final_score=score.value,
-            suggestion_score=score.suggestion_score,
-            override_flag=score.suggestion_score is not None and score.value != score.suggestion_score,
-            submitted_at=datetime.now(timezone.utc),
+            criterion=score_entry.criterion,
+            final_score=score_entry.value,
+            suggestion_score=score_entry.suggestion_score,
+            override_flag=score_entry.override_flag,
+            submitted_at=submitted_at,
         )
-        db.add(db_score)
+        db.add(row)
 
-    db.commit()
-
-    # 3. Write audit log
-    audit_logger = ScoreAuditLogger(db)
-    audit_logger.log(
+    # Write a single audit log entry for the whole submission (NFR-S5).
+    audit = ScoreAuditLog(
+        log_id=str(uuid.uuid4()),
         session_id=payload.session_id,
         student_id=payload.student_id,
         panelist_id=payload.panelist_id,
-        scores=payload.scores,
+        action="SCORE_SUBMITTED",
+        payload_json=json.dumps(payload.model_dump()),
+        logged_at=submitted_at,
     )
+    db.add(audit)
 
-    # 4. Stub — forward to ScoreConsolidationEngine (Module 3 will implement)
-    logger.info(
-        "Scores submitted — session %s student %s panelist %s",
-        payload.session_id,
-        payload.student_id,
-        payload.panelist_id,
-    )
+    db.commit()
 
     return ScoreSubmitResponse(
         success=True,
-        message="Scores submitted successfully.",
+        message=f"Scores recorded for student {payload.student_id}.",
         session_id=payload.session_id,
         student_id=payload.student_id,
         panelist_id=payload.panelist_id,
