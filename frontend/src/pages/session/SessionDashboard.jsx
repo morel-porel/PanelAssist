@@ -1,97 +1,144 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import useSessionStore from '../../store/sessionStore'
 import { startCapture, stopCapture } from '../../services/AudioCaptureService'
 import TranscriptPanel from './TranscriptPanel'
 import RubricScoringPanel from './RubricScoringPanel'
+import ScoreSubmitBar from './ScoreSubmitBar'
+import ScoreConfirmationModal from '../../component/ui/ScoreConfirmationModal'
 import MicrophoneWarningBanner from '../../component/ui/MicrophoneWarningBanner'
 
-function StubLabel({ children }) {
-  return (
-    <span className="inline-flex w-fit rounded-sm border border-[#D5D3CC] bg-[#F0EFEA] px-2 py-1 text-xs font-semibold uppercase tracking-wide text-[#245f48]">
-      {children}
-    </span>
-  )
+// ---------------------------------------------------------------------------
+// Criteria normalisation
+// Derives a flat [{ id, name }] array from whatever shape rubricConfig arrives
+// in, matching the same logic already used inside RubricScoringPanel.
+// Both ScoreSubmitBar (completeness check + payload) and RubricScoringPanel
+// (rendering) must work from the same ordered list.
+// ---------------------------------------------------------------------------
+const DEFAULT_CRITERIA = [
+  { id: 'clarity',                name: 'Clarity' },
+  { id: 'pacing',                 name: 'Pacing' },
+  { id: 'technical-vocabulary-use', name: 'Technical Vocabulary Use' },
+  { id: 'coherence',              name: 'Coherence' },
+]
+
+function normalizeCriteria(rubricConfig) {
+  const raw = Array.isArray(rubricConfig)
+    ? rubricConfig
+    : rubricConfig?.criteria
+
+  if (!Array.isArray(raw) || raw.length === 0) return DEFAULT_CRITERIA
+
+  return raw.slice(0, 4).map((c) => ({
+    id:   c.criterion_id ?? c.criterionId ?? c.id ?? c.criterion_name ?? c.name,
+    name: c.criterion_name ?? c.criterionName ?? c.name ?? String(c),
+  }))
 }
 
-function ScoreSubmitBarStub({ studentName }) {
-  return (
-    <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-[#D5D3CC] bg-white px-6 py-4">
-      <div className="flex flex-col gap-1">
-        <StubLabel>ScoreSubmitBar stub - replace in Task 5.1</StubLabel>
-        <p className="text-sm italic text-[#245f48]/75">
-          Suggestions only - panelist decides final
-        </p>
-      </div>
-      <button
-        className="rounded-md bg-[#2E7D5E]/55 px-4 py-2 text-sm font-semibold text-white"
-        disabled
-        type="button"
-      >
-        Submit scores for {studentName}
-      </button>
-    </footer>
-  )
-}
+// ---------------------------------------------------------------------------
 
 function SessionDashboard() {
   const navigate = useNavigate()
+
   const [micPermissionDenied, setMicPermissionDenied] = useState(false)
-  const [submitAttempted] = useState(false)
-  const [, setOverrideScores] = useState({})
+
+  // submitAttempted lives here so both RubricScoringPanel (highlights) and
+  // ScoreSubmitBar (fires the attempt) share the same flag.
+  const [submitAttempted, setSubmitAttempted] = useState(false)
+
+  // Scores exposed upward from RubricScoringPanel via onScoresChange.
+  const [overrideScores, setOverrideScores] = useState({})
+
+  // Confirmation modal state.
+  const [modalOpen, setModalOpen]               = useState(false)
+  const [modalStudentName, setModalStudentName] = useState('')
+  const [modalCriteriaCount, setModalCriteriaCount] = useState(4)
+
   const isAuthenticated = Boolean(
     sessionStorage.getItem('jwt') ?? sessionStorage.getItem('jwt_token'),
   )
 
-  const sessionId = useSessionStore((state) => state.sessionId)
-  const panelistId = useSessionStore((state) => state.panelistId)
-  const defenseTitle = useSessionStore((state) => state.defenseTitle)
-  const rubricConfig = useSessionStore((state) => state.rubricConfig)
-  const studentList = useSessionStore((state) => state.studentList)
-  const currentStudent = studentList[0]
+  const sessionId           = useSessionStore((s) => s.sessionId)
+  const panelistId          = useSessionStore((s) => s.panelistId)
+  const defenseTitle        = useSessionStore((s) => s.defenseTitle)
+  const rubricConfig        = useSessionStore((s) => s.rubricConfig)
+  const studentList         = useSessionStore((s) => s.studentList)
+  const currentStudentIndex = useSessionStore((s) => s.currentStudentIndex)
+  const advanceStudent      = useSessionStore((s) => s.advanceStudent)
+
+  const currentStudent     = studentList[currentStudentIndex]
   const currentStudentName = currentStudent?.name ?? 'No student selected'
 
+  // Stable criteria list shared between RubricScoringPanel and ScoreSubmitBar.
+  const criteria = normalizeCriteria(rubricConfig)
+
+  // ------------------------------------------------------------------
+  // Auth guard
+  // ------------------------------------------------------------------
   useEffect(() => {
     if (!sessionStorage.getItem('jwt') && !sessionStorage.getItem('jwt_token')) {
       navigate('/', { replace: true })
     }
   }, [navigate])
 
+  // ------------------------------------------------------------------
+  // Microphone permission denied
+  // ------------------------------------------------------------------
   useEffect(() => {
-    const onPermissionDenied = () => {
-      setMicPermissionDenied(true)
-    }
-
+    const onPermissionDenied = () => setMicPermissionDenied(true)
     window.addEventListener('microphone-permission-denied', onPermissionDenied)
-
-    return () => {
-      window.removeEventListener('microphone-permission-denied', onPermissionDenied)
-    }
+    return () => window.removeEventListener('microphone-permission-denied', onPermissionDenied)
   }, [])
 
+  // ------------------------------------------------------------------
+  // Audio capture lifecycle — restart when student changes
+  // ------------------------------------------------------------------
   useEffect(() => {
-    if (!sessionId || !panelistId || !currentStudent?.id) {
-      return undefined
-    }
+    if (!sessionId || !panelistId || !currentStudent?.id) return undefined
 
     startCapture({
       sessionId,
-      studentId: currentStudent?.id,
+      studentId: currentStudent.id,
       panelistId,
       token: sessionStorage.getItem('jwt_token') ?? sessionStorage.getItem('jwt'),
     })
 
-    return () => {
-      stopCapture()
-    }
+    return () => stopCapture()
   }, [sessionId, panelistId, currentStudent?.id])
 
-  if (!isAuthenticated) {
-    return null
-  }
+  // ------------------------------------------------------------------
+  // Handlers
+  // ------------------------------------------------------------------
+  const handleScoresChange = useCallback((scores) => {
+    setOverrideScores(scores)
+  }, [])
+
+  const handleSubmitAttempt = useCallback(() => {
+    setSubmitAttempted(true)
+  }, [])
+
+  const handleSubmitSuccess = useCallback(({ studentName, criteriaCount }) => {
+    setModalStudentName(studentName)
+    setModalCriteriaCount(criteriaCount)
+    setModalOpen(true)
+  }, [])
+
+  const handleModalDone = useCallback(() => {
+    setModalOpen(false)
+    // Reset per-student state before moving on.
+    setSubmitAttempted(false)
+    setOverrideScores({})
+    advanceStudent()
+  }, [advanceStudent])
+
+  // ------------------------------------------------------------------
+  // Render
+  // ------------------------------------------------------------------
+  if (!isAuthenticated) return null
 
   return (
     <div className="flex h-screen flex-col bg-[#F0EFEA] text-[#245f48]">
+      {/* Header */}
       <header className="flex items-center justify-between gap-4 border-b border-[#D5D3CC] bg-white px-6 py-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-[#2E7D5E]">
@@ -111,12 +158,14 @@ function SessionDashboard() {
         </div>
       </header>
 
+      {/* Microphone warning banner */}
       {micPermissionDenied && (
         <div className="mx-6 mt-4">
           <MicrophoneWarningBanner visible={micPermissionDenied} />
         </div>
       )}
 
+      {/* Main content area */}
       <main
         className="flex min-h-0 flex-1"
         data-panelist-id={panelistId ?? ''}
@@ -124,7 +173,7 @@ function SessionDashboard() {
       >
         <TranscriptPanel />
         <RubricScoringPanel
-          onScoresChange={setOverrideScores}
+          onScoresChange={handleScoresChange}
           panelistId={panelistId}
           rubricConfig={rubricConfig}
           sessionId={sessionId}
@@ -132,7 +181,22 @@ function SessionDashboard() {
         />
       </main>
 
-      <ScoreSubmitBarStub studentName={currentStudentName} />
+      {/* Bottom bar — replaces ScoreSubmitBarStub */}
+      <ScoreSubmitBar
+        criteria={criteria}
+        overrideScores={overrideScores}
+        studentName={currentStudentName}
+        onSubmitAttempt={handleSubmitAttempt}
+        onSuccess={handleSubmitSuccess}
+      />
+
+      {/* Confirmation modal */}
+      <ScoreConfirmationModal
+        isOpen={modalOpen}
+        studentName={modalStudentName}
+        criteriaCount={modalCriteriaCount}
+        onDone={handleModalDone}
+      />
     </div>
   )
 }
