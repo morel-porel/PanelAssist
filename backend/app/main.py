@@ -15,7 +15,7 @@ app.add_middleware(
 
 app.include_router(auth.router)  # ADD THIS
 app.include_router(stream.router) # ADD from Task 2.1
-app.include_router(scores.router)   # ADD from Task 4.2
+app.include_router(scores.router) # ADD from Task 4.1
 
 @app.get("/")
 def root():

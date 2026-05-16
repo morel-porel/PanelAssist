@@ -2,18 +2,17 @@
 from pydantic import BaseModel
 
 
-class ScoreEntry(BaseModel):
+class ScoreItem(BaseModel):
     criterion: str
     value: float
     suggestion_score: float | None = None
-    override_flag: bool = False
 
 
 class ScoreSubmitRequest(BaseModel):
     session_id: str
     student_id: str
     panelist_id: str
-    scores: list[ScoreEntry]
+    scores: list[ScoreItem]
 
 
 class ScoreSubmitResponse(BaseModel):

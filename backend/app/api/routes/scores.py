@@ -1,6 +1,7 @@
 # backend/app/api/routes/scores.py
 import json
 import uuid
+import logging
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
