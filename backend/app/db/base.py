@@ -24,3 +24,4 @@ from app.models.rubric import Rubric                     # noqa: E402, F401
 from app.models.session import Session, SessionPanelist  # noqa: E402, F401
 from app.models.student import Student                   # noqa: E402, F401
 from app.models.transcript import TranscriptSegment     # noqa: E402, F401  
+from app.models.document import StudentDocument, DocumentChunk  # noqa: E402, F401

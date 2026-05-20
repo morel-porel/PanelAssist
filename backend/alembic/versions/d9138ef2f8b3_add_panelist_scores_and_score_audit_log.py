@@ -27,9 +27,18 @@ def upgrade() -> None:
     op.alter_column('panelist_scores', 'override_flag',
                existing_type=sa.BOOLEAN(),
                nullable=True)
-    op.drop_constraint(op.f('panelist_scores_student_id_fkey'), 'panelist_scores', type_='foreignkey')
-    op.drop_constraint(op.f('panelist_scores_session_id_fkey'), 'panelist_scores', type_='foreignkey')
-    op.drop_constraint(op.f('panelist_scores_panelist_id_fkey'), 'panelist_scores', type_='foreignkey')
+    op.execute(
+        'ALTER TABLE panelist_scores '
+        'DROP CONSTRAINT IF EXISTS panelist_scores_student_id_fkey'
+    )
+    op.execute(
+        'ALTER TABLE panelist_scores '
+        'DROP CONSTRAINT IF EXISTS panelist_scores_session_id_fkey'
+    )
+    op.execute(
+        'ALTER TABLE panelist_scores '
+        'DROP CONSTRAINT IF EXISTS panelist_scores_panelist_id_fkey'
+    )
     op.alter_column('score_audit_log', 'student_id',
                existing_type=sa.VARCHAR(),
                nullable=True)

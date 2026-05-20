@@ -33,8 +33,10 @@ murmurhash==1.0.15
 numpy==2.4.4
 packaging==26.2
 passlib==1.7.4
+faiss-cpu==1.13.1
 preshed==3.0.13
 psycopg2-binary==2.9.12
+PyMuPDF==1.26.7
 pyasn1==0.6.3
 pycparser==3.0
 pydantic==2.13.3
@@ -48,6 +50,7 @@ PyYAML==6.0.3
 requests==2.34.0
 rich==15.0.0
 rsa==4.9.1
+sentence-transformers==5.2.0
 setuptools==82.0.1
 shellingham==1.5.4
 six==1.17.0
