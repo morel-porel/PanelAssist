@@ -230,3 +230,5 @@ Thumbs.db
 # Local vector indexes
 faiss_indexes/
 backend/faiss_indexes/
+uploaded_documents/
+backend/uploaded_documents/
