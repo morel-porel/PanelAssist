@@ -2,7 +2,11 @@ import logging
 import re
 import uuid
 from pathlib import Path
-
+from app.models.retrieval_log import RetrievalLog
+from app.services.semantic_retrieval import SemanticRetrievalEngine
+from app.schemas.documents import ManualQueryRequest, ManualQueryResponse, QueryResultItem
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+bearer_scheme = HTTPBearer(auto_error=False)
 from fastapi import (
     APIRouter,
     BackgroundTasks,
@@ -90,51 +94,84 @@ async def _save_upload(file: UploadFile, destination: Path) -> int:
     return total_bytes
 
 
-@router.post("/upload")
-async def upload_document(
-    background_tasks: BackgroundTasks,
-    file: UploadFile = File(...),
-    session_id: str = Form(...),
-    student_id: str = Form(...),
-    _access_context: dict = Depends(document_access_gate),
+@router.post("/query")
+def manual_query(
+    payload: ManualQueryRequest,
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     db: DBSession = Depends(get_db),
-) -> dict:
-    original_filename = file.filename or ""
-    extension = Path(original_filename).suffix.lower()
+) -> ManualQueryResponse:
 
-    if extension not in ALLOWED_EXTENSIONS:
+    # 1. Validate JWT manually
+    if credentials is None or credentials.scheme.lower() != "bearer":
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Only .pdf and .docx files are supported",
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Missing bearer token",
+        )
+    try:
+        from app.core.security import decode_session_jwt
+        token_payload = decode_session_jwt(credentials.credentials)
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid bearer token",
         )
 
-    doc_id = str(uuid.uuid4())
-    safe_filename = _safe_filename(original_filename)
-    stored_filename = f"{doc_id}{extension}"
-    stored_path = UPLOAD_ROOT / session_id / student_id / stored_filename
+    token_session_id = token_payload.get("session_id")
+    if token_session_id and token_session_id != payload.session_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Token does not grant access to this session",
+        )
 
-    await _save_upload(file, stored_path)
-
-    document = StudentDocument(
-        doc_id=doc_id,
-        session_id=session_id,
-        student_id=student_id,
-        original_filename=safe_filename,
-        file_path=str(stored_path),
-        indexing_status="pending",
+    # Validate that an indexed document exists for this session
+    document = (
+        db.query(StudentDocument)
+        .filter(
+            StudentDocument.session_id == payload.session_id,
+            StudentDocument.indexing_status == "ready",
+        )
+        .first()
     )
-    db.add(document)
+    if not document:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="No indexed document found for this session. Ensure indexing has completed.",
+        )
+
+    # Run semantic retrieval
+    engine = SemanticRetrievalEngine(db)
+    try:
+        results, latency_ms = engine.query(
+            query_text=payload.query_text,
+            session_id=payload.session_id,
+        )
+    except ValueError as e:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(e),
+        )
+
+    # Write to retrieval_log
+    log_entry = RetrievalLog(
+        session_id=payload.session_id,
+        student_id=payload.student_id,
+        query_text=payload.query_text,
+        trigger_type="manual",
+        results_count=len(results),
+        latency_ms=latency_ms,
+    )
+    db.add(log_entry)
     db.commit()
 
-    background_tasks.add_task(
-        _index_document_background,
-        doc_id,
-        str(stored_path),
-        session_id,
-        student_id,
+    return ManualQueryResponse(
+        results=[
+            QueryResultItem(
+                rank=r.rank,
+                section_label=r.section_label,
+                page_number=r.page_number,
+                passage_text=r.passage_text,
+            )
+            for r in results
+        ],
+        retrieval_latency_ms=latency_ms,
     )
-
-    return {
-        "doc_id": doc_id,
-        "indexing_status": "pending",
-    }

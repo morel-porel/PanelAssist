@@ -6,3 +6,4 @@ from app.models.student import Student
 from app.models.transcript import TranscriptSegment #added this for Task 2.1
 from app.models.score import PanelistScore, ScoreAuditLog #added this for Task 4.1
 from app.models.document import StudentDocument, DocumentChunk
+from app.models.retrieval_log import RetrievalLog  # added for Task Tx2.3-A
