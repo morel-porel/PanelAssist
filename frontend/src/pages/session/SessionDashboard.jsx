@@ -120,6 +120,8 @@ function SessionDashboard() {
 
   const [micPermissionDenied, setMicPermissionDenied] = useState(false)
   const [scoringSocketLive, setScoringSocketLive] = useState(false)
+  const [audioCaptureEnabled, setAudioCaptureEnabled] = useState(false)
+  const [audioStatus, setAudioStatus] = useState('Idle')
 
   // submitAttempted lives here so both RubricScoringPanel (highlights) and
   // ScoreSubmitBar (fires the attempt) share the same flag.
@@ -173,18 +175,33 @@ function SessionDashboard() {
   // Microphone permission denied
   // ------------------------------------------------------------------
   useEffect(() => {
-    const onPermissionDenied = () => setMicPermissionDenied(true)
-    const onInterruption = () => setMicPermissionDenied(true)
-    const onResumed = () => setMicPermissionDenied(false)
+    const onPermissionDenied = () => {
+      setMicPermissionDenied(true)
+      setAudioCaptureEnabled(false)
+      setAudioStatus('Permission denied')
+    }
+    const onInterruption = (event) => {
+      setMicPermissionDenied(true)
+      setAudioStatus(event.detail?.reason ?? 'Interrupted')
+    }
+    const onResumed = () => {
+      setMicPermissionDenied(false)
+      setAudioStatus('Live')
+    }
+    const onDisconnected = () => {
+      setAudioStatus('Closed')
+    }
 
     window.addEventListener('microphone-permission-denied', onPermissionDenied)
     window.addEventListener('audio-capture-interruption', onInterruption)
     window.addEventListener('audio-capture-connected', onResumed)
+    window.addEventListener('audio-capture-disconnected', onDisconnected)
 
     return () => {
       window.removeEventListener('microphone-permission-denied', onPermissionDenied)
       window.removeEventListener('audio-capture-interruption', onInterruption)
       window.removeEventListener('audio-capture-connected', onResumed)
+      window.removeEventListener('audio-capture-disconnected', onDisconnected)
     }
   }, [])
 
@@ -215,7 +232,15 @@ function SessionDashboard() {
   useEffect(() => {
     const token = getStoredToken()
 
-    if (!token || !sessionId || !panelistId || !currentStudentId) return undefined
+    if (
+      !audioCaptureEnabled ||
+      !token ||
+      !sessionId ||
+      !panelistId ||
+      !currentStudentId
+    ) {
+      return undefined
+    }
 
     startCapture({
       sessionId,
@@ -225,7 +250,7 @@ function SessionDashboard() {
     })
 
     return () => stopCapture()
-  }, [sessionId, panelistId, currentStudentId])
+  }, [audioCaptureEnabled, sessionId, panelistId, currentStudentId])
 
   // ------------------------------------------------------------------
   // Scoring WebSocket lifecycle
@@ -319,6 +344,19 @@ function SessionDashboard() {
     setModalOpen(true)
   }, [])
 
+  const handleToggleMicrophone = useCallback(() => {
+    if (audioCaptureEnabled) {
+      stopCapture()
+      setAudioCaptureEnabled(false)
+      setAudioStatus('Closed')
+      return
+    }
+
+    setMicPermissionDenied(false)
+    setAudioCaptureEnabled(true)
+    setAudioStatus('Starting')
+  }, [audioCaptureEnabled])
+
   const handleModalDone = useCallback(() => {
     setModalOpen(false)
     setSubmitAttempted(false)
@@ -352,6 +390,23 @@ function SessionDashboard() {
           <span className="rounded-full border border-[#2E7D5E] bg-[#2E7D5E]/10 px-3 py-1 text-sm font-semibold text-[#245f48]">
             {currentStudentName}
           </span>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <button
+              className={[
+                'rounded-full px-3 py-1 text-xs font-semibold text-white transition-colors',
+                audioCaptureEnabled
+                  ? 'bg-red-600 hover:bg-red-700'
+                  : 'bg-[#2E7D5E] hover:bg-[#245f48]',
+              ].join(' ')}
+              onClick={handleToggleMicrophone}
+              type="button"
+            >
+              {audioCaptureEnabled ? 'Stop microphone' : 'Start microphone'}
+            </button>
+            <span className="text-xs font-medium text-[#245f48]/65">
+              Mic: {audioStatus}
+            </span>
+          </div>
           <span className="text-xs font-medium text-[#245f48]/65">
             Scoring stream: {scoringSocketLive ? 'Live' : 'Closed'}
           </span>
