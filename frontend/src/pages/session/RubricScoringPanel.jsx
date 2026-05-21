@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo } from 'react'
 import CriterionRow from './CriterionRow'
 
 const DEFAULT_CRITERIA = [
@@ -45,82 +45,24 @@ function normalizeCriteria(rubricConfig) {
   }))
 }
 
-function createScoringUrl({ sessionId, panelistId, token }) {
-  const apiUrl = import.meta.env.VITE_API_URL || window.location.origin
-  const normalizedUrl = new URL(apiUrl)
-  const scheme = normalizedUrl.protocol === 'https:' ? 'wss' : 'ws'
-  const url = new URL(`${scheme}://${normalizedUrl.host}/stream/scoring`)
-  
-
-  url.searchParams.set('session_id', sessionId)
-  url.searchParams.set('panelist_id', panelistId)
-
-  if (token) {
-    url.searchParams.set('token', token)
-  }
-
-  return url.toString()
-}
-
 export default function RubricScoringPanel({
   rubricConfig = [],
-  sessionId,
-  panelistId,
+  scoreSuggestions = {},
+  overrideScores = {},
   submitAttempted = false,
   onScoresChange,
 }) {
   const criteria = useMemo(() => normalizeCriteria(rubricConfig), [rubricConfig])
-  const [suggestionsByCriterion, setSuggestionsByCriterion] = useState({})
-  const [overrideScores, setOverrideScores] = useState({})
 
   useEffect(() => {
     onScoresChange?.(overrideScores)
   }, [onScoresChange, overrideScores])
 
-  useEffect(() => {
-    if (!sessionId || !panelistId) {
-      return undefined
-    }
-
-    const token = sessionStorage.getItem('jwt_token') ?? sessionStorage.getItem('jwt')
-    const websocket = new WebSocket(
-      createScoringUrl({ sessionId, panelistId, token }),
-    )
-
-    websocket.addEventListener('message', (event) => {
-      let payload
-
-      try {
-        payload = JSON.parse(event.data)
-      } catch {
-        return
-      }
-
-      if (payload.type !== 'score_suggestions' || !Array.isArray(payload.suggestions)) {
-        return
-      }
-
-      setSuggestionsByCriterion((currentSuggestions) => {
-        const nextSuggestions = { ...currentSuggestions }
-
-        payload.suggestions.forEach((suggestion) => {
-          nextSuggestions[suggestion.criterion_id] = suggestion
-        })
-
-        return nextSuggestions
-      })
-    })
-
-    return () => {
-      websocket.close()
-    }
-  }, [panelistId, sessionId])
-
   const updateOverrideScore = (criterionId, value) => {
-    setOverrideScores((currentScores) => ({
-      ...currentScores,
+    onScoresChange?.({
+      ...overrideScores,
       [criterionId]: value,
-    }))
+    })
   }
 
   return (
@@ -133,7 +75,7 @@ export default function RubricScoringPanel({
 
       <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-5">
         {criteria.map((criterion) => {
-          const suggestion = suggestionsByCriterion[criterion.id]
+          const suggestion = scoreSuggestions[criterion.id]
 
           return (
             <CriterionRow

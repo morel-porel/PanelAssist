@@ -4,7 +4,11 @@ function normalizeScore(value) {
   }
 
   const numericValue = Number(value)
-  return Number.isNaN(numericValue) ? null : numericValue
+  if (!Number.isFinite(numericValue) || numericValue < 1 || numericValue > 5) {
+    return null
+  }
+
+  return numericValue
 }
 
 export default function CriterionRow({
@@ -38,7 +42,7 @@ export default function CriterionRow({
             </h3>
             {hasOverride && (
               <span className="text-xs font-semibold text-[#2E7D5E]">
-                ↑ override
+                Manual override
               </span>
             )}
             {isRequired && (
