@@ -1,55 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 
-const TRANSCRIPT_STORAGE_KEY = 'panelassist_transcript_buffer'
-
-function readStoredTranscript() {
-  const storedTranscript = sessionStorage.getItem(TRANSCRIPT_STORAGE_KEY)
-
-  if (!storedTranscript) {
-    return []
-  }
-
-  try {
-    const parsedTranscript = JSON.parse(storedTranscript)
-    return Array.isArray(parsedTranscript) ? parsedTranscript : []
-  } catch {
-    return []
-  }
-}
-
-function normalizeTranscriptEvent(eventData) {
-  try {
-    const parsedEvent = JSON.parse(eventData)
-
-    if (parsedEvent.type && parsedEvent.type !== 'transcript_segment') {
-      return null
-    }
-
-    return {
-      id: parsedEvent.sequence_number ?? Date.now(),
-      text: parsedEvent.text ?? '',
-    }
-  } catch {
-    return {
-      id: Date.now(),
-      text: eventData,
-    }
-  }
-}
-
-export default function TranscriptPanel() {
+export default function TranscriptPanel({ segments = [] }) {
   const [isLive, setIsLive] = useState(false)
-  const [segments, setSegments] = useState(readStoredTranscript)
   const scrollContainerRef = useRef(null)
 
   const transcriptText = useMemo(
     () => segments.map((segment) => segment.text).join('\n'),
     [segments],
   )
-
-  useEffect(() => {
-    sessionStorage.setItem(TRANSCRIPT_STORAGE_KEY, JSON.stringify(segments))
-  }, [segments])
 
   useEffect(() => {
     const scrollContainer = scrollContainerRef.current
@@ -68,26 +26,14 @@ export default function TranscriptPanel() {
       setIsLive(false)
     }
 
-    const onTranscriptSegment = (event) => {
-      const segment = normalizeTranscriptEvent(event.detail?.data)
-
-      if (!segment?.text.trim()) {
-        return
-      }
-
-      setSegments((currentSegments) => [...currentSegments, segment])
-    }
-
     window.addEventListener('audio-capture-connected', onConnected)
     window.addEventListener('audio-capture-disconnected', onDisconnected)
     window.addEventListener('audio-capture-interruption', onDisconnected)
-    window.addEventListener('transcript-segment-received', onTranscriptSegment)
 
     return () => {
       window.removeEventListener('audio-capture-connected', onConnected)
       window.removeEventListener('audio-capture-disconnected', onDisconnected)
       window.removeEventListener('audio-capture-interruption', onDisconnected)
-      window.removeEventListener('transcript-segment-received', onTranscriptSegment)
     }
   }, [])
 

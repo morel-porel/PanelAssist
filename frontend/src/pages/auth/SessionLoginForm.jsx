@@ -27,6 +27,7 @@ export default function SessionLoginForm() {
         response.data;
 
       sessionStorage.setItem("jwt", jwt_token);
+      sessionStorage.setItem("jwt_token", jwt_token);
       setSession({
         sessionId: session_id,
         panelistId: panelist_id,

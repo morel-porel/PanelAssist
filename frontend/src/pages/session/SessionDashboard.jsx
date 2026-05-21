@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import useSessionStore from '../../store/sessionStore'
 import { startCapture, stopCapture } from '../../services/AudioCaptureService'
@@ -35,49 +35,137 @@ function normalizeCriteria(rubricConfig) {
   }))
 }
 
+function getStoredToken() {
+  return sessionStorage.getItem('jwt_token') ?? sessionStorage.getItem('jwt')
+}
+
+function getStudentId(student) {
+  return student?.id ?? student?.student_id ?? student?.studentId ?? null
+}
+
+function createScoringUrl({ sessionId, panelistId, token }) {
+  const apiUrl = import.meta.env.VITE_API_URL || window.location.origin
+  const normalizedUrl = new URL(apiUrl)
+  const scheme = normalizedUrl.protocol === 'https:' ? 'wss' : 'ws'
+  const url = new URL(`${scheme}://${normalizedUrl.host}/stream/scoring`)
+
+  url.searchParams.set('session_id', sessionId)
+  url.searchParams.set('panelist_id', panelistId)
+
+  if (token) {
+    url.searchParams.set('token', token)
+  }
+
+  return url.toString()
+}
+
+function normalizeTranscriptEvent(eventData) {
+  try {
+    const parsedEvent = JSON.parse(eventData)
+
+    if (parsedEvent.type && parsedEvent.type !== 'transcript_segment') {
+      return null
+    }
+
+    return {
+      id: parsedEvent.sequence_number ?? `${Date.now()}-${Math.random()}`,
+      text: parsedEvent.text ?? '',
+    }
+  } catch {
+    return {
+      id: `${Date.now()}-${Math.random()}`,
+      text: eventData,
+    }
+  }
+}
+
+function normalizeSuggestionPayload(payload) {
+  if (payload.type === 'score_suggestions' && Array.isArray(payload.suggestions)) {
+    return payload.suggestions
+  }
+
+  if (payload.type === 'score_suggestion' && payload.suggestion) {
+    return [payload.suggestion]
+  }
+
+  if (payload.type === 'score_suggestion') {
+    return [payload]
+  }
+
+  return []
+}
+
+function mapSuggestionsByCriterion(suggestions) {
+  return suggestions.reduce((mappedSuggestions, suggestion) => {
+    const criterionId =
+      suggestion.criterion_id ??
+      suggestion.criterionId ??
+      suggestion.id ??
+      suggestion.criterion ??
+      suggestion.criterion_name ??
+      suggestion.name
+
+    if (criterionId) {
+      mappedSuggestions[criterionId] = suggestion
+    }
+
+    return mappedSuggestions
+  }, {})
+}
+
 // ---------------------------------------------------------------------------
 
 function SessionDashboard() {
   const navigate = useNavigate()
 
   const [micPermissionDenied, setMicPermissionDenied] = useState(false)
+  const [scoringSocketLive, setScoringSocketLive] = useState(false)
 
   // submitAttempted lives here so both RubricScoringPanel (highlights) and
   // ScoreSubmitBar (fires the attempt) share the same flag.
   const [submitAttempted, setSubmitAttempted] = useState(false)
-
-  // Scores exposed upward from RubricScoringPanel via onScoresChange.
-  const [overrideScores, setOverrideScores] = useState({})
 
   // Confirmation modal state.
   const [modalOpen, setModalOpen]               = useState(false)
   const [modalStudentName, setModalStudentName] = useState('')
   const [modalCriteriaCount, setModalCriteriaCount] = useState(4)
 
-  const isAuthenticated = Boolean(
-    sessionStorage.getItem('jwt') ?? sessionStorage.getItem('jwt_token'),
-  )
+  const isAuthenticated = Boolean(getStoredToken())
 
   const sessionId           = useSessionStore((s) => s.sessionId)
   const panelistId          = useSessionStore((s) => s.panelistId)
   const defenseTitle        = useSessionStore((s) => s.defenseTitle)
+  const sessionTitle        = useSessionStore((s) => s.sessionTitle)
   const rubricConfig        = useSessionStore((s) => s.rubricConfig)
   const studentList         = useSessionStore((s) => s.studentList)
   const currentStudentIndex = useSessionStore((s) => s.currentStudentIndex)
+  const transcriptBuffer    = useSessionStore((s) => s.transcriptBuffer)
+  const scoreSuggestions    = useSessionStore((s) => s.scoreSuggestions)
+  const overrideScores      = useSessionStore((s) => s.overrideScores)
+  const submittedScores     = useSessionStore((s) => s.submittedScores)
   const advanceStudent      = useSessionStore((s) => s.advanceStudent)
+  const appendTranscriptSegment = useSessionStore((s) => s.appendTranscriptSegment)
+  const mergeScoreSuggestions   = useSessionStore((s) => s.mergeScoreSuggestions)
+  const setOverrideScores       = useSessionStore((s) => s.setOverrideScores)
 
   const currentStudent     = studentList[currentStudentIndex]
+  const currentStudentId   = getStudentId(currentStudent)
   const currentStudentName = currentStudent?.name ?? 'No student selected'
+  const currentStudentSubmitted = Boolean(
+    currentStudentId && submittedScores[currentStudentId],
+  )
+  const hasNextStudent = currentStudentIndex < studentList.length - 1
+  const dashboardTitle = defenseTitle ?? sessionTitle ?? 'Untitled defense'
 
   // Stable criteria list shared between RubricScoringPanel and ScoreSubmitBar.
-  const criteria = normalizeCriteria(rubricConfig)
+  const criteria = useMemo(() => normalizeCriteria(rubricConfig), [rubricConfig])
 
   // ------------------------------------------------------------------
   // Auth guard
   // ------------------------------------------------------------------
   useEffect(() => {
-    if (!sessionStorage.getItem('jwt') && !sessionStorage.getItem('jwt_token')) {
-      navigate('/', { replace: true })
+    if (!getStoredToken()) {
+      navigate('/login', { replace: true })
     }
   }, [navigate])
 
@@ -86,32 +174,140 @@ function SessionDashboard() {
   // ------------------------------------------------------------------
   useEffect(() => {
     const onPermissionDenied = () => setMicPermissionDenied(true)
+    const onInterruption = () => setMicPermissionDenied(true)
+    const onResumed = () => setMicPermissionDenied(false)
+
     window.addEventListener('microphone-permission-denied', onPermissionDenied)
-    return () => window.removeEventListener('microphone-permission-denied', onPermissionDenied)
+    window.addEventListener('audio-capture-interruption', onInterruption)
+    window.addEventListener('audio-capture-connected', onResumed)
+
+    return () => {
+      window.removeEventListener('microphone-permission-denied', onPermissionDenied)
+      window.removeEventListener('audio-capture-interruption', onInterruption)
+      window.removeEventListener('audio-capture-connected', onResumed)
+    }
   }, [])
+
+  // ------------------------------------------------------------------
+  // Transcript events from the existing audio capture service
+  // ------------------------------------------------------------------
+  useEffect(() => {
+    const onTranscriptSegment = (event) => {
+      const segment = normalizeTranscriptEvent(event.detail?.data)
+
+      if (!segment?.text?.trim()) {
+        return
+      }
+
+      appendTranscriptSegment(segment)
+    }
+
+    window.addEventListener('transcript-segment-received', onTranscriptSegment)
+
+    return () => {
+      window.removeEventListener('transcript-segment-received', onTranscriptSegment)
+    }
+  }, [appendTranscriptSegment])
 
   // ------------------------------------------------------------------
   // Audio capture lifecycle — restart when student changes
   // ------------------------------------------------------------------
   useEffect(() => {
-    if (!sessionId || !panelistId || !currentStudent?.id) return undefined
+    const token = getStoredToken()
+
+    if (!token || !sessionId || !panelistId || !currentStudentId) return undefined
 
     startCapture({
       sessionId,
-      studentId: currentStudent.id,
+      studentId: currentStudentId,
       panelistId,
-      token: sessionStorage.getItem('jwt_token') ?? sessionStorage.getItem('jwt'),
+      token,
     })
 
     return () => stopCapture()
-  }, [sessionId, panelistId, currentStudent?.id])
+  }, [sessionId, panelistId, currentStudentId])
+
+  // ------------------------------------------------------------------
+  // Scoring WebSocket lifecycle
+  // ------------------------------------------------------------------
+  useEffect(() => {
+    const token = getStoredToken()
+
+    if (!token || !sessionId || !panelistId) {
+      return undefined
+    }
+
+    const websocket = new WebSocket(
+      createScoringUrl({ sessionId, panelistId, token }),
+    )
+    let closedByCleanup = false
+
+    websocket.addEventListener('open', () => {
+      setScoringSocketLive(true)
+    })
+
+    websocket.addEventListener('message', (event) => {
+      let payload
+
+      try {
+        payload = JSON.parse(event.data)
+      } catch {
+        console.warn('Ignoring malformed scoring WebSocket message')
+        return
+      }
+
+      if (payload.type === 'microphone_interruption') {
+        setMicPermissionDenied(true)
+        return
+      }
+
+      if (payload.type === 'microphone_resumed') {
+        setMicPermissionDenied(false)
+        return
+      }
+
+      const payloadStudentId = payload.student_id ?? payload.studentId
+      if (
+        payloadStudentId &&
+        currentStudentId &&
+        String(payloadStudentId) !== String(currentStudentId)
+      ) {
+        return
+      }
+
+      const suggestions = normalizeSuggestionPayload(payload)
+      if (suggestions.length === 0) {
+        return
+      }
+
+      mergeScoreSuggestions(mapSuggestionsByCriterion(suggestions))
+    })
+
+    websocket.addEventListener('error', (event) => {
+      console.warn('Scoring WebSocket error', event)
+    })
+
+    websocket.addEventListener('close', (event) => {
+      setScoringSocketLive(false)
+
+      if (!closedByCleanup) {
+        console.warn('Scoring WebSocket closed', event.code, event.reason)
+      }
+    })
+
+    return () => {
+      closedByCleanup = true
+      setScoringSocketLive(false)
+      websocket.close(1000, 'Session dashboard unmounted')
+    }
+  }, [currentStudentId, mergeScoreSuggestions, panelistId, sessionId])
 
   // ------------------------------------------------------------------
   // Handlers
   // ------------------------------------------------------------------
   const handleScoresChange = useCallback((scores) => {
     setOverrideScores(scores)
-  }, [])
+  }, [setOverrideScores])
 
   const handleSubmitAttempt = useCallback(() => {
     setSubmitAttempted(true)
@@ -125,11 +321,12 @@ function SessionDashboard() {
 
   const handleModalDone = useCallback(() => {
     setModalOpen(false)
-    // Reset per-student state before moving on.
     setSubmitAttempted(false)
-    setOverrideScores({})
-    advanceStudent()
-  }, [advanceStudent])
+
+    if (hasNextStudent) {
+      advanceStudent()
+    }
+  }, [advanceStudent, hasNextStudent])
 
   // ------------------------------------------------------------------
   // Render
@@ -145,15 +342,18 @@ function SessionDashboard() {
             Defense session
           </p>
           <h1 className="mt-1 text-2xl font-semibold text-[#245f48]">
-            {defenseTitle ?? 'Untitled defense'}
+            {dashboardTitle}
           </h1>
         </div>
-        <div className="flex flex-col items-end gap-1">
+        <div className="flex flex-col items-end gap-2">
           <span className="text-xs font-semibold uppercase tracking-wide text-[#2E7D5E]">
             Now evaluating
           </span>
           <span className="rounded-full border border-[#2E7D5E] bg-[#2E7D5E]/10 px-3 py-1 text-sm font-semibold text-[#245f48]">
             {currentStudentName}
+          </span>
+          <span className="text-xs font-medium text-[#245f48]/65">
+            Scoring stream: {scoringSocketLive ? 'Live' : 'Closed'}
           </span>
         </div>
       </header>
@@ -171,12 +371,14 @@ function SessionDashboard() {
         data-panelist-id={panelistId ?? ''}
         data-session-id={sessionId ?? ''}
       >
-        <TranscriptPanel />
+        <TranscriptPanel
+          segments={transcriptBuffer}
+        />
         <RubricScoringPanel
           onScoresChange={handleScoresChange}
-          panelistId={panelistId}
+          overrideScores={overrideScores}
           rubricConfig={rubricConfig}
-          sessionId={sessionId}
+          scoreSuggestions={scoreSuggestions}
           submitAttempted={submitAttempted}
         />
       </main>
@@ -184,6 +386,7 @@ function SessionDashboard() {
       {/* Bottom bar — replaces ScoreSubmitBarStub */}
       <ScoreSubmitBar
         criteria={criteria}
+        isSubmitted={currentStudentSubmitted}
         overrideScores={overrideScores}
         studentName={currentStudentName}
         onSubmitAttempt={handleSubmitAttempt}
