@@ -5,6 +5,7 @@ import { startCapture, stopCapture } from '../../services/AudioCaptureService'
 import TranscriptPanel from './TranscriptPanel'
 import RubricScoringPanel from './RubricScoringPanel'
 import ScoreSubmitBar from './ScoreSubmitBar'
+import DocumentVerificationPanel from '../../component/DocumentVerification/DocumentVerificationPanel'
 import ScoreConfirmationModal from '../../component/ui/ScoreConfirmationModal'
 import MicrophoneWarningBanner from '../../component/ui/MicrophoneWarningBanner'
 
@@ -119,6 +120,7 @@ function SessionDashboard() {
   const navigate = useNavigate()
 
   const [micPermissionDenied, setMicPermissionDenied] = useState(false)
+  const [activePanel, setActivePanel] = useState('rubric')
   const [scoringSocketLive, setScoringSocketLive] = useState(false)
   const [audioCaptureEnabled, setAudioCaptureEnabled] = useState(false)
   const [audioStatus, setAudioStatus] = useState('Idle')
@@ -160,6 +162,10 @@ function SessionDashboard() {
   const dashboardTitle = defenseTitle ?? sessionTitle ?? 'Untitled defense'
 
   // Stable criteria list shared between RubricScoringPanel and ScoreSubmitBar.
+  const panelTabs = [
+    { id: 'rubric', label: 'Rubric Scoring' },
+    { id: 'verification', label: 'Document Verification' },
+  ]
   const criteria = useMemo(() => normalizeCriteria(rubricConfig), [rubricConfig])
 
   // ------------------------------------------------------------------
@@ -426,16 +432,74 @@ function SessionDashboard() {
         data-panelist-id={panelistId ?? ''}
         data-session-id={sessionId ?? ''}
       >
-        <TranscriptPanel
-          segments={transcriptBuffer}
-        />
-        <RubricScoringPanel
-          onScoresChange={handleScoresChange}
-          overrideScores={overrideScores}
-          rubricConfig={rubricConfig}
-          scoreSuggestions={scoreSuggestions}
-          submitAttempted={submitAttempted}
-        />
+        <TranscriptPanel segments={transcriptBuffer} />
+        <aside className="flex h-full w-[420px] shrink-0 flex-col border-l border-[#D5D3CC] bg-[#F0EFEA] lg:w-[460px] xl:w-[520px]">
+          <div className="border-b border-[#D5D3CC] bg-white px-4 py-3">
+            <div
+              aria-label="Right panel selector"
+              className="grid grid-cols-2 rounded-lg border border-[#D5D3CC] bg-[#F0EFEA] p-1"
+              role="tablist"
+            >
+              {panelTabs.map((tab) => {
+                const isActive = activePanel === tab.id
+                const tabId = `right-panel-tab-${tab.id}`
+                const panelId = `right-panel-${tab.id}`
+
+                return (
+                  <button
+                    aria-controls={panelId}
+                    aria-selected={isActive}
+                    className={[
+                      'rounded-md px-3 py-2 text-sm font-semibold transition-colors',
+                      'focus:outline-none focus:ring-2 focus:ring-[#2E7D5E]/30',
+                      isActive
+                        ? 'bg-white text-[#245f48] shadow-sm'
+                        : 'text-[#245f48]/70 hover:bg-white/70 hover:text-[#245f48]',
+                    ].join(' ')}
+                    id={tabId}
+                    key={tab.id}
+                    onClick={() => setActivePanel(tab.id)}
+                    role="tab"
+                    type="button"
+                  >
+                    {tab.label}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          <div className="min-h-0 flex-1 overflow-hidden">
+            <div
+              aria-hidden={activePanel !== 'rubric'}
+              aria-labelledby="right-panel-tab-rubric"
+              className={activePanel === 'rubric' ? 'h-full' : 'hidden'}
+              id="right-panel-rubric"
+              role="tabpanel"
+            >
+              <RubricScoringPanel
+                onScoresChange={handleScoresChange}
+                overrideScores={overrideScores}
+                rubricConfig={rubricConfig}
+                scoreSuggestions={scoreSuggestions}
+                submitAttempted={submitAttempted}
+              />
+            </div>
+
+            <div
+              aria-hidden={activePanel !== 'verification'}
+              aria-labelledby="right-panel-tab-verification"
+              className={activePanel === 'verification' ? 'h-full overflow-y-auto bg-white' : 'hidden'}
+              id="right-panel-verification"
+              role="tabpanel"
+            >
+              <DocumentVerificationPanel
+                sessionId={sessionId}
+                studentId={currentStudentId}
+              />
+            </div>
+          </div>
+        </aside>
       </main>
 
       {/* Bottom bar — replaces ScoreSubmitBarStub */}
