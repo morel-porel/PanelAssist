@@ -66,7 +66,7 @@ export default function RubricScoringPanel({
   }
 
   return (
-    <aside className="flex h-full w-[380px] flex-col bg-[#F0EFEA]">
+    <aside className="flex h-full w-full flex-col bg-[#F0EFEA]">
       <div className="border-b border-[#D5D3CC] bg-white px-5 py-4">
         <p className="text-sm font-semibold text-[#245f48]">
           Suggestions only - panelist decides final
