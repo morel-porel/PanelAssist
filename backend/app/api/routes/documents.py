@@ -19,7 +19,7 @@ from fastapi import (
 )
 from sqlalchemy.orm import Session as DBSession
 
-from app.api.deps import document_access_gate
+from app.api.deps import document_access_gate, document_access_gate_query
 from app.db.base import SessionLocal, get_db
 from app.models.document import StudentDocument
 from app.services.document_indexing import DocumentIndexingService
@@ -92,6 +92,87 @@ async def _save_upload(file: UploadFile, destination: Path) -> int:
             output_file.write(chunk)
 
     return total_bytes
+
+
+@router.post("/upload")
+async def upload_document(
+    background_tasks: BackgroundTasks,
+    file: UploadFile = File(...),
+    session_id: str = Form(...),
+    student_id: str = Form(...),
+    _access_context: dict = Depends(document_access_gate),
+    db: DBSession = Depends(get_db),
+) -> dict:
+    original_filename = file.filename or ""
+    extension = Path(original_filename).suffix.lower()
+
+    if extension not in ALLOWED_EXTENSIONS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Only .pdf and .docx files are supported",
+        )
+
+    doc_id = str(uuid.uuid4())
+    safe_filename = _safe_filename(original_filename)
+    stored_filename = f"{doc_id}{extension}"
+    stored_path = UPLOAD_ROOT / session_id / student_id / stored_filename
+
+    await _save_upload(file, stored_path)
+
+    document = StudentDocument(
+        doc_id=doc_id,
+        session_id=session_id,
+        student_id=student_id,
+        original_filename=safe_filename,
+        file_path=str(stored_path),
+        indexing_status="pending",
+    )
+    db.add(document)
+    db.commit()
+
+    background_tasks.add_task(
+        _index_document_background,
+        doc_id,
+        str(stored_path),
+        session_id,
+        student_id,
+    )
+
+    return {
+        "doc_id": doc_id,
+        "indexing_status": "pending",
+        "chunks_indexed": 0,
+    }
+
+
+@router.get("/status")
+def document_status(
+    session_id: str,
+    student_id: str,
+    _access_context: dict = Depends(document_access_gate_query),
+    db: DBSession = Depends(get_db),
+) -> dict:
+    document = (
+        db.query(StudentDocument)
+        .filter(
+            StudentDocument.session_id == session_id,
+            StudentDocument.student_id == student_id,
+        )
+        .order_by(StudentDocument.uploaded_at.desc())
+        .first()
+    )
+
+    if not document:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No uploaded document found for this session and student",
+        )
+
+    return {
+        "session_id": session_id,
+        "student_id": student_id,
+        "indexing_status": document.indexing_status,
+    }
 
 
 @router.post("/query")

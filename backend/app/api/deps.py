@@ -1,4 +1,4 @@
-from fastapi import Depends, Form, HTTPException, status
+from fastapi import Depends, Form, HTTPException, Query, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError
 from sqlalchemy.orm import Session as DBSession
@@ -10,8 +10,9 @@ from app.models.session import Session, SessionPanelist
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
-def document_access_gate(
-    session_id: str = Form(...),
+def _verify_document_access(
+    *,
+    session_id: str,
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     db: DBSession = Depends(get_db),
 ) -> dict:
@@ -66,3 +67,27 @@ def document_access_gate(
         "session_id": session_id,
         "panelist_id": panelist_id,
     }
+
+
+def document_access_gate(
+    session_id: str = Form(...),
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    db: DBSession = Depends(get_db),
+) -> dict:
+    return _verify_document_access(
+        session_id=session_id,
+        credentials=credentials,
+        db=db,
+    )
+
+
+def document_access_gate_query(
+    session_id: str = Query(...),
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    db: DBSession = Depends(get_db),
+) -> dict:
+    return _verify_document_access(
+        session_id=session_id,
+        credentials=credentials,
+        db=db,
+    )
