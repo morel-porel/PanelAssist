@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import SessionLoginForm from './pages/auth/SessionLoginForm'
+import DocumentUploadPage from './pages/admin/DocumentUploadPage'
 import ConsolidationPage from './pages/consolidation/ConsolidationPage'
 import SessionDashboard from './pages/session/SessionDashboard'
 import useSessionStore from './store/sessionStore'
@@ -20,6 +21,7 @@ function App() {
         <Route path="/session" element={<SessionDashboard />} />
         <Route path="/session/:sessionId" element={<SessionDashboard />} />
         <Route path="/consolidation/:sessionId" element={<ConsolidationPage />} />
+        <Route path="/admin/upload" element={<DocumentUploadPage />} />
         <Route path="/admin" element={<div>Admin Dashboard - placeholder</div>} />
       </Routes>
     </BrowserRouter>
