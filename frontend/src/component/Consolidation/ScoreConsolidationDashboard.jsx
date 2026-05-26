@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import api from '../../api/axios'
 import ConsolidationScoreGrid from './ConsolidationScoreGrid'
 import SubmissionCountBadge from './SubmissionCountBadge'
 
@@ -69,6 +70,7 @@ function getStudentName(student) {
 
 function ScoreConsolidationDashboard({ sessionId, students = [] }) {
   const [consolidationView, setConsolidationView] = useState(null)
+  const [assignedPanelists, setAssignedPanelists] = useState([])
   const [submissionError, setSubmissionError] = useState(null)
   const [wsStatus, setWsStatus] = useState('connecting')
 
@@ -94,10 +96,13 @@ function ScoreConsolidationDashboard({ sessionId, students = [] }) {
   }, [consolidationView, students])
 
   const activeStudentName = getStudentName(activeStudent)
-  const panelists = useMemo(
-    () => derivePanelists(consolidationView?.criteria ?? []),
-    [consolidationView?.criteria],
-  )
+  const panelists = useMemo(() => {
+    if (assignedPanelists.length > 0) {
+      return assignedPanelists.map((panelist) => panelist.panelist_id)
+    }
+
+    return derivePanelists(consolidationView?.criteria ?? [])
+  }, [assignedPanelists, consolidationView?.criteria])
   const visibleWsStatus = sessionId ? wsStatus : 'disconnected'
 
   const scheduleReconnect = useCallback((connect) => {
@@ -160,6 +165,16 @@ function ScoreConsolidationDashboard({ sessionId, students = [] }) {
 
     console.warn('Ignoring unrecognized consolidation WebSocket event type', parsedEvent?.type)
   }, [])
+
+  useEffect(() => {
+    if (!sessionId) {
+      return
+    }
+
+    api.get(`/api/sessions/${sessionId}/panelists`)
+      .then((res) => setAssignedPanelists(res.data.panelists ?? []))
+      .catch(() => {})
+  }, [sessionId])
 
   useEffect(() => {
     if (!sessionId) {
@@ -284,14 +299,15 @@ function ScoreConsolidationDashboard({ sessionId, students = [] }) {
             />
           </div>
 
-          {consolidationView === null ? (
+          {assignedPanelists.length === 0 && consolidationView === null ? (
             <div className="flex flex-1 items-center justify-center rounded-lg border border-[#D5D3CC] bg-white p-4 text-sm font-medium text-[#245f48]/65">
               Waiting for score submissions...
             </div>
           ) : (
             <ConsolidationScoreGrid
-              criteria={consolidationView.criteria}
+              criteria={consolidationView?.criteria ?? []}
               panelists={panelists}
+              panelistNames={assignedPanelists}
               student_name={activeStudentName}
             />
           )}

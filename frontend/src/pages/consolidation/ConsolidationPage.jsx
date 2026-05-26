@@ -24,7 +24,7 @@ function ConsolidationPage() {
   const studentList = useSessionStore((state) => state.studentList)
   const currentStudentIndex = useSessionStore((state) => state.currentStudentIndex)
 
-  const sessionId = params.sessionId ?? storedSessionId
+  const sessionId = storedSessionId ?? params.sessionId
   const students = useMemo(
     () => studentList.map((student, index) => normalizeStudent(student, index, currentStudentIndex)),
     [currentStudentIndex, studentList],
