@@ -17,7 +17,6 @@ def get_session_panelists(session_id: str, db: DBSession = Depends(get_db)):
         .order_by(SessionPanelist.assigned_at.asc(), SessionPanelist.panelist_id.asc())
         .all()
     )
-
     return {
         "panelists": [
             {
