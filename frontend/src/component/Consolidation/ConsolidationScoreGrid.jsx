@@ -29,6 +29,7 @@ function ScoreCell({ score }) {
 function ConsolidationScoreGrid({
   criteria = [],
   panelists = [],
+  panelistNames = [],
   student_name = 'Selected student',
 }) {
   return (
@@ -54,7 +55,7 @@ function ConsolidationScoreGrid({
                   className="px-4 py-3 text-left"
                   key={panelistId}
                 >
-                  {formatPanelistLabel(index)}
+                  {panelistNames[index]?.name ?? formatPanelistLabel(index)}
                 </th>
               ))}
             </tr>

@@ -5,6 +5,7 @@ from app.api.routes import stream # ADD from Task 2.1
 from app.api.routes import scores # ADD from Task 4.1
 from app.api.routes import documents
 from app.api.routes import consolidation_ws
+from app.api.routes import sessions
 
 app = FastAPI(title="PanelAssist API", version="1.0.0")
 
@@ -21,6 +22,7 @@ app.include_router(stream.router) # ADD from Task 2.1
 app.include_router(scores.router) # ADD from Task 4.1
 app.include_router(documents.router)
 app.include_router(consolidation_ws.router)
+app.include_router(sessions.router)
 
 @app.get("/")
 def root():
