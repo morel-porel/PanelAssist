@@ -5,6 +5,7 @@ from pydantic import BaseModel
 class SessionLoginRequest(BaseModel):
     session_code: str
     password: str
+    panelist_slot: int | None = None
 
 
 class StudentInfo(BaseModel):

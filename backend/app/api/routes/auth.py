@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session as DBSession
 
 from app.db.base import get_db
+from app.models.session import SessionPanelist
 from app.schemas.auth import SessionLoginRequest, SessionLoginResponse, StudentInfo
 from app.services.session_repository import SessionRepository
 from app.core.security import verify_password, create_session_jwt
@@ -45,10 +46,30 @@ def session_login(payload: SessionLoginRequest, db: DBSession = Depends(get_db))
     if session.rubric_id:
         rubric_config = repo.get_rubric_config(session.rubric_id)
 
-    # 5. For MVP: panelist_id = first assigned panelist found for this session.
-    #    In production this would come from the panelist identifying themselves.
-    #    Using session creator as fallback during early dev.
-    panelist_id = session.created_by or "unknown"
+    # 5. Assign panelist identity from the selected login slot.
+    panelist_ids = [
+        row.panelist_id
+        for row in (
+            db.query(SessionPanelist)
+            .filter(SessionPanelist.session_id == session.session_id)
+            .order_by(SessionPanelist.assigned_at.asc(), SessionPanelist.panelist_id.asc())
+            .all()
+        )
+    ]
+
+    if payload.panelist_slot is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Panelist slot is required",
+        )
+
+    if payload.panelist_slot >= len(panelist_ids):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid panelist selection",
+        )
+
+    panelist_id = panelist_ids[payload.panelist_slot]
 
     # 6. Issue JWT
     token = create_session_jwt(
