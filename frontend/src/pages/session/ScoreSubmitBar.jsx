@@ -89,7 +89,7 @@ export default function ScoreSubmitBar({
           ].join(' ')}
         >
           {isSubmitted
-            ? `Submitted for ${studentName}`
+            ? 'Submitted ✓'
             : isSubmitting
               ? 'Submitting scores...'
               : `Submit scores for ${studentName}`}
