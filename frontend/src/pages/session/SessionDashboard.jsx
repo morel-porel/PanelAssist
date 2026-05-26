@@ -5,6 +5,7 @@ import { startCapture, stopCapture } from '../../services/AudioCaptureService'
 import TranscriptPanel from './TranscriptPanel'
 import RubricScoringPanel from './RubricScoringPanel'
 import ScoreSubmitBar from './ScoreSubmitBar'
+import StudentSwitcher from './StudentSwitcher'
 import DocumentVerificationPanel from '../../component/DocumentVerification/DocumentVerificationPanel'
 import ScoreConfirmationModal from '../../component/ui/ScoreConfirmationModal'
 import MicrophoneWarningBanner from '../../component/ui/MicrophoneWarningBanner'
@@ -42,6 +43,26 @@ function getStoredToken() {
 
 function getStudentId(student) {
   return student?.id ?? student?.student_id ?? student?.studentId ?? null
+}
+
+function getStudentName(student) {
+  return (
+    student?.name ??
+    student?.full_name ??
+    student?.student_name ??
+    student?.studentName ??
+    'No student selected'
+  )
+}
+
+function hasSubmittedScore(student, submittedScores) {
+  const keys = [
+    student?.id,
+    student?.student_id,
+    student?.studentId,
+  ].filter((key) => key !== null && key !== undefined)
+
+  return keys.some((key) => Boolean(submittedScores?.[key]))
 }
 
 function createScoringUrl({ sessionId, panelistId, token }) {
@@ -147,18 +168,14 @@ function SessionDashboard() {
   const scoreSuggestions    = useSessionStore((s) => s.scoreSuggestions)
   const overrideScores      = useSessionStore((s) => s.overrideScores)
   const submittedScores     = useSessionStore((s) => s.submittedScores)
-  const advanceStudent      = useSessionStore((s) => s.advanceStudent)
   const appendTranscriptSegment = useSessionStore((s) => s.appendTranscriptSegment)
   const mergeScoreSuggestions   = useSessionStore((s) => s.mergeScoreSuggestions)
   const setOverrideScores       = useSessionStore((s) => s.setOverrideScores)
 
   const currentStudent     = studentList[currentStudentIndex]
   const currentStudentId   = getStudentId(currentStudent)
-  const currentStudentName = currentStudent?.name ?? 'No student selected'
-  const currentStudentSubmitted = Boolean(
-    currentStudentId && submittedScores[currentStudentId],
-  )
-  const hasNextStudent = currentStudentIndex < studentList.length - 1
+  const currentStudentName = getStudentName(currentStudent)
+  const currentStudentSubmitted = hasSubmittedScore(currentStudent, submittedScores)
   const dashboardTitle = defenseTitle ?? sessionTitle ?? 'Untitled defense'
 
   // Stable criteria list shared between RubricScoringPanel and ScoreSubmitBar.
@@ -366,11 +383,7 @@ function SessionDashboard() {
   const handleModalDone = useCallback(() => {
     setModalOpen(false)
     setSubmitAttempted(false)
-
-    if (hasNextStudent) {
-      advanceStudent()
-    }
-  }, [advanceStudent, hasNextStudent])
+  }, [])
 
   // ------------------------------------------------------------------
   // Render
@@ -380,23 +393,26 @@ function SessionDashboard() {
   return (
     <div className="flex h-screen flex-col bg-[#F0EFEA] text-[#245f48]">
       {/* Header */}
-      <header className="flex items-center justify-between gap-4 border-b border-[#D5D3CC] bg-white px-6 py-4">
-        <div>
+      <header className="flex flex-col gap-4 border-b border-[#D5D3CC] bg-white px-6 py-4 lg:flex-row lg:items-center lg:justify-between">
+        <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-wide text-[#2E7D5E]">
             Defense session
           </p>
-          <h1 className="mt-1 text-2xl font-semibold text-[#245f48]">
+          <h1 className="mt-1 truncate text-2xl font-semibold text-[#245f48]">
             {dashboardTitle}
           </h1>
         </div>
-        <div className="flex flex-col items-end gap-2">
-          <span className="text-xs font-semibold uppercase tracking-wide text-[#2E7D5E]">
-            Now evaluating
-          </span>
-          <span className="rounded-full border border-[#2E7D5E] bg-[#2E7D5E]/10 px-3 py-1 text-sm font-semibold text-[#245f48]">
-            {currentStudentName}
-          </span>
-          <div className="flex flex-wrap items-center justify-end gap-2">
+        <div className="flex flex-col gap-3 lg:items-end">
+          <div className="flex max-w-full flex-col gap-2 lg:items-end">
+            <span className="text-xs font-semibold uppercase tracking-wide text-[#2E7D5E]">
+              Now evaluating
+            </span>
+            <StudentSwitcher />
+            <span className="text-xs font-medium text-[#245f48]/65">
+              Active student: {currentStudentName}
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 lg:justify-end">
             <button
               className={[
                 'rounded-full px-3 py-1 text-xs font-semibold text-white transition-colors',
@@ -412,10 +428,10 @@ function SessionDashboard() {
             <span className="text-xs font-medium text-[#245f48]/65">
               Mic: {audioStatus}
             </span>
+            <span className="text-xs font-medium text-[#245f48]/65">
+              Scoring stream: {scoringSocketLive ? 'Live' : 'Closed'}
+            </span>
           </div>
-          <span className="text-xs font-medium text-[#245f48]/65">
-            Scoring stream: {scoringSocketLive ? 'Live' : 'Closed'}
-          </span>
         </div>
       </header>
 
