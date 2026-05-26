@@ -6,6 +6,7 @@ import useSessionStore from "../../store/sessionStore";
 export default function SessionLoginForm() {
   const [sessionCode, setSessionCode] = useState("");
   const [password, setPassword] = useState("");
+  const [panelistSlot, setPanelistSlot] = useState(0);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -21,6 +22,7 @@ export default function SessionLoginForm() {
       const response = await axios.post("/api/auth/session-login", {
         session_code: sessionCode,
         password: password,
+        panelist_slot: panelistSlot,
       });
 
       const { jwt_token, session_id, panelist_id, rubric_config, student_list } =
@@ -89,6 +91,21 @@ export default function SessionLoginForm() {
               className="w-full border border-[#D5D3CC] rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#2E7D5E]"
               required
             />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-[#245f48] mb-1">
+              Login as
+            </label>
+            <select
+              value={panelistSlot}
+              onChange={(e) => setPanelistSlot(Number(e.target.value))}
+              className="w-full border border-[#D5D3CC] rounded-md px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#2E7D5E]"
+              required
+            >
+              <option value={0}>Panelist 1</option>
+              <option value={1}>Panelist 2</option>
+            </select>
           </div>
 
           <button

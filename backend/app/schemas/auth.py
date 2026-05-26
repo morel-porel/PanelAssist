@@ -1,10 +1,11 @@
 # backend/app/schemas/auth.py
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class SessionLoginRequest(BaseModel):
     session_code: str
     password: str
+    panelist_slot: int = Field(ge=0)
 
 
 class StudentInfo(BaseModel):
