@@ -57,6 +57,12 @@ def session_login(payload: SessionLoginRequest, db: DBSession = Depends(get_db))
         )
     ]
 
+    if payload.panelist_slot is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Panelist slot is required",
+        )
+
     if payload.panelist_slot >= len(panelist_ids):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
