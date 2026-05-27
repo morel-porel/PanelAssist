@@ -1,0 +1,91 @@
+function normalizeScore(value) {
+  if (value === null || value === undefined || value === '') {
+    return null
+  }
+
+  const numericValue = Number(value)
+  if (!Number.isFinite(numericValue) || numericValue < 1 || numericValue > 5) {
+    return null
+  }
+
+  return numericValue
+}
+
+export default function CriterionRow({
+  criterionName,
+  suggestionValue,
+  isInsufficient = false,
+  overrideValue,
+  submitAttempted = false,
+  onOverrideChange,
+}) {
+  const normalizedSuggestion = normalizeScore(suggestionValue)
+  const normalizedOverride = normalizeScore(overrideValue)
+  const hasOverride =
+    normalizedSuggestion !== null &&
+    normalizedOverride !== null &&
+    normalizedOverride !== normalizedSuggestion
+  const isRequired = submitAttempted && normalizedOverride === null
+
+  return (
+    <div
+      className={[
+        'rounded-md border bg-white px-4 py-3',
+        isRequired ? 'border-red-400 bg-red-50' : 'border-[#D5D3CC]',
+      ].join(' ')}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-sm font-semibold text-[#245f48]">
+              {criterionName}
+            </h3>
+            {hasOverride && (
+              <span className="text-xs font-semibold text-[#2E7D5E]">
+                Manual override
+              </span>
+            )}
+            {isRequired && (
+              <span className="rounded-full border border-red-300 bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700">
+                Required
+              </span>
+            )}
+          </div>
+
+          <div className="mt-2">
+            {isInsufficient ? (
+              <span className="inline-flex rounded-full border border-amber-300 bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800">
+                Insufficient data
+              </span>
+            ) : normalizedSuggestion !== null ? (
+              <span className="inline-flex rounded-full border border-[#2E7D5E]/30 bg-[#2E7D5E]/10 px-2.5 py-1 text-xs font-semibold text-[#245f48]">
+                {normalizedSuggestion}/5
+              </span>
+            ) : (
+              <span className="text-sm italic text-[#245f48]/65">
+                {criterionName} - waiting...
+              </span>
+            )}
+          </div>
+        </div>
+
+        <label className="flex shrink-0 flex-col gap-1 text-xs font-semibold uppercase text-[#245f48]/70">
+          Panelist score
+          <input
+            aria-label={`${criterionName} panelist score`}
+            className={[
+              'h-10 w-20 rounded-md border bg-white px-2 text-center text-sm font-semibold text-[#245f48] outline-none focus:ring-2 focus:ring-[#2E7D5E]/30',
+              isRequired ? 'border-red-400' : 'border-[#D5D3CC]',
+            ].join(' ')}
+            max="5"
+            min="1"
+            onChange={(event) => onOverrideChange(event.target.value)}
+            step="1"
+            type="number"
+            value={overrideValue}
+          />
+        </label>
+      </div>
+    </div>
+  )
+}

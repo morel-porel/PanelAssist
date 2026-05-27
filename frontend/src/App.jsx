@@ -1,13 +1,28 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom'
+import { useEffect } from 'react'
+import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import SessionLoginForm from './pages/auth/SessionLoginForm'
+import DocumentUploadPage from './pages/admin/DocumentUploadPage'
+import ConsolidationPage from './pages/consolidation/ConsolidationPage'
+import SessionDashboard from './pages/session/SessionDashboard'
+import useSessionStore from './store/sessionStore'
 
 function App() {
+  const restoreFromStorage = useSessionStore((state) => state.restoreFromStorage)
+
+  useEffect(() => {
+    restoreFromStorage()
+  }, [restoreFromStorage])
+
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/" element={<div>PanelAssist — Home</div>} />
-        <Route path="/login" element={<div>Login Page — placeholder</div>} />
-        <Route path="/session/:sessionId" element={<div>Session Dashboard — placeholder</div>} />
-        <Route path="/admin" element={<div>Admin Dashboard — placeholder</div>} />
+        <Route path="/" element={<SessionLoginForm />} />
+        <Route path="/login" element={<SessionLoginForm />} />
+        <Route path="/session" element={<SessionDashboard />} />
+        <Route path="/session/:sessionId" element={<SessionDashboard />} />
+        <Route path="/consolidation/:sessionId" element={<ConsolidationPage />} />
+        <Route path="/admin/upload" element={<DocumentUploadPage />} />
+        <Route path="/admin" element={<div>Admin Dashboard - placeholder</div>} />
       </Routes>
     </BrowserRouter>
   )

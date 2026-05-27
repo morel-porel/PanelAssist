@@ -1,0 +1,324 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import api from '../../api/axios'
+import ConsolidationScoreGrid from './ConsolidationScoreGrid'
+import SubmissionCountBadge from './SubmissionCountBadge'
+
+const MAX_RECONNECT_ATTEMPTS = 3
+const RECONNECT_DELAYS_MS = [1000, 2000, 4000]
+
+function createConsolidationSocketUrl(sessionId) {
+  const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000'
+  const normalizedUrl = new URL(apiUrl)
+  const scheme = normalizedUrl.protocol === 'https:' ? 'wss' : 'ws'
+
+  return `${scheme}://${normalizedUrl.host}/ws/consolidation/${encodeURIComponent(sessionId)}`
+}
+
+function isValidScoreUpdatePayload(payload) {
+  if (
+    !payload ||
+    typeof payload.session_id !== 'string' ||
+    typeof payload.student_id !== 'string' ||
+    !Array.isArray(payload.criteria) ||
+    !Number.isInteger(payload.submission_count) ||
+    !Number.isInteger(payload.total_panelists)
+  ) {
+    return false
+  }
+
+  return payload.criteria.every((criterionView) => (
+    criterionView &&
+    typeof criterionView.criterion === 'string' &&
+    Array.isArray(criterionView.scores) &&
+    criterionView.scores.every((score) => (
+      score &&
+      typeof score.panelist_id === 'string' &&
+      (typeof score.final_score === 'number' || score.final_score === null)
+    ))
+  ))
+}
+
+function isValidSubmissionErrorPayload(payload) {
+  return Boolean(
+    payload &&
+    typeof payload.session_id === 'string' &&
+    typeof payload.student_id === 'string' &&
+    typeof payload.panelist_id === 'string' &&
+    typeof payload.message === 'string',
+  )
+}
+
+function derivePanelists(criteria) {
+  const panelists = new Set()
+
+  criteria.forEach((criterionView) => {
+    criterionView.scores.forEach((score) => {
+      panelists.add(score.panelist_id)
+    })
+  })
+
+  return Array.from(panelists)
+}
+
+function getStudentId(student) {
+  return student?.student_id ?? student?.id ?? student?.studentId ?? null
+}
+
+function getStudentName(student) {
+  return student?.student_name ?? student?.name ?? student?.studentName ?? 'Selected student'
+}
+
+function ScoreConsolidationDashboard({ sessionId, students = [] }) {
+  const [consolidationView, setConsolidationView] = useState(null)
+  const [assignedPanelists, setAssignedPanelists] = useState([])
+  const [submissionError, setSubmissionError] = useState(null)
+  const [wsStatus, setWsStatus] = useState('connecting')
+
+  const wsRef = useRef(null)
+  const reconnectAttemptsRef = useRef(0)
+  const reconnectTimerRef = useRef(null)
+  const errorClearTimerRef = useRef(null)
+  const closedByUnmountRef = useRef(false)
+  const reconnectScheduledRef = useRef(false)
+
+  const activeStudent = useMemo(() => {
+    if (consolidationView?.student_id) {
+      const matchingStudent = students.find(
+        (student) => String(getStudentId(student)) === String(consolidationView.student_id),
+      )
+
+      if (matchingStudent) {
+        return matchingStudent
+      }
+    }
+
+    return students.find((student) => student.status === 'active') ?? students[0] ?? null
+  }, [consolidationView, students])
+
+  const activeStudentName = getStudentName(activeStudent)
+  const panelists = useMemo(() => {
+    if (assignedPanelists.length > 0) {
+      return assignedPanelists.map((panelist) => panelist.panelist_id)
+    }
+
+    return derivePanelists(consolidationView?.criteria ?? [])
+  }, [assignedPanelists, consolidationView?.criteria])
+  const visibleWsStatus = sessionId ? wsStatus : 'disconnected'
+
+  const scheduleReconnect = useCallback((connect) => {
+    if (closedByUnmountRef.current || reconnectScheduledRef.current) {
+      return
+    }
+
+    if (reconnectAttemptsRef.current >= MAX_RECONNECT_ATTEMPTS) {
+      return
+    }
+
+    const delay = RECONNECT_DELAYS_MS[reconnectAttemptsRef.current]
+    reconnectAttemptsRef.current += 1
+    reconnectScheduledRef.current = true
+
+    reconnectTimerRef.current = window.setTimeout(() => {
+      reconnectScheduledRef.current = false
+      connect()
+    }, delay)
+  }, [])
+
+  const handleMessage = useCallback((event) => {
+    if (typeof event.data !== 'string') {
+      console.warn('Ignoring non-string consolidation WebSocket message')
+      return
+    }
+
+    let parsedEvent
+
+    try {
+      parsedEvent = JSON.parse(event.data)
+    } catch (error) {
+      console.warn('Ignoring malformed consolidation WebSocket message', error)
+      return
+    }
+
+    if (parsedEvent?.type === 'score_update') {
+      if (!isValidScoreUpdatePayload(parsedEvent.payload)) {
+        console.warn('Ignoring invalid score_update payload', parsedEvent.payload)
+        return
+      }
+
+      setConsolidationView(parsedEvent.payload)
+      return
+    }
+
+    if (parsedEvent?.type === 'submission_error') {
+      if (!isValidSubmissionErrorPayload(parsedEvent.payload)) {
+        console.warn('Ignoring invalid submission_error payload', parsedEvent.payload)
+        return
+      }
+
+      setSubmissionError(parsedEvent.payload)
+      window.clearTimeout(errorClearTimerRef.current)
+      errorClearTimerRef.current = window.setTimeout(() => {
+        setSubmissionError(null)
+      }, 10000)
+      return
+    }
+
+    console.warn('Ignoring unrecognized consolidation WebSocket event type', parsedEvent?.type)
+  }, [])
+
+  useEffect(() => {
+    if (!sessionId) {
+      return
+    }
+
+    api.get(`/api/sessions/${sessionId}/panelists`)
+      .then((res) => setAssignedPanelists(res.data.panelists ?? []))
+      .catch(() => {})
+  }, [sessionId])
+
+  useEffect(() => {
+    if (!sessionId) {
+      return undefined
+    }
+
+    closedByUnmountRef.current = false
+
+    const connect = () => {
+      if (closedByUnmountRef.current) {
+        return
+      }
+
+      setWsStatus('connecting')
+
+      const socket = new WebSocket(createConsolidationSocketUrl(sessionId))
+      wsRef.current = socket
+
+      socket.addEventListener('open', () => {
+        reconnectAttemptsRef.current = 0
+        reconnectScheduledRef.current = false
+        setWsStatus('connected')
+      })
+
+      socket.addEventListener('message', handleMessage)
+
+      socket.addEventListener('error', (event) => {
+        console.warn('Consolidation WebSocket error', event)
+        setWsStatus('disconnected')
+        scheduleReconnect(connect)
+      })
+
+      socket.addEventListener('close', (event) => {
+        if (closedByUnmountRef.current) {
+          return
+        }
+
+        console.warn('Consolidation WebSocket closed', event.code, event.reason)
+        setWsStatus('disconnected')
+        scheduleReconnect(connect)
+      })
+    }
+
+    connect()
+
+    return () => {
+      closedByUnmountRef.current = true
+      reconnectScheduledRef.current = false
+      window.clearTimeout(reconnectTimerRef.current)
+      window.clearTimeout(errorClearTimerRef.current)
+
+      if (wsRef.current) {
+        wsRef.current.close(1000, 'Consolidation dashboard unmounted')
+        wsRef.current = null
+      }
+    }
+  }, [handleMessage, scheduleReconnect, sessionId])
+
+  return (
+    <div className="flex h-screen flex-col bg-[#F0EFEA] text-[#245f48]">
+      {visibleWsStatus === 'disconnected' && (
+        <div className="mx-6 mt-4 mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          Connection lost — attempting to reconnect...
+        </div>
+      )}
+
+      {submissionError !== null && (
+        <div className="mx-6 mt-4 mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          Score submission failed for {submissionError.panelist_id} — please resubmit
+        </div>
+      )}
+
+      <div className="flex min-h-0 flex-1">
+        <aside className="w-56 shrink-0 border-r border-[#D5D3CC] bg-white px-4 py-4">
+          <div className="mb-3">
+            <h2 className="text-xs font-semibold uppercase tracking-wide text-[#2E7D5E]">
+              Students in session
+            </h2>
+          </div>
+          <nav className="space-y-1" aria-label="Students in session">
+            {students.map((student) => {
+              const studentId = getStudentId(student)
+              const isActive =
+                student.status === 'active' ||
+                (consolidationView?.student_id &&
+                  String(studentId) === String(consolidationView.student_id))
+
+              return (
+                <div
+                  className={[
+                    'mb-1 flex items-center justify-between gap-3 rounded-lg px-3 py-2',
+                    isActive
+                      ? 'bg-[#2E7D5E] text-sm font-semibold text-white'
+                      : 'border border-[#D5D3CC] text-sm text-[#245f48]/70',
+                  ].join(' ')}
+                  key={studentId ?? getStudentName(student)}
+                >
+                  <span className="min-w-0 truncate text-sm font-semibold">
+                    {getStudentName(student)}
+                  </span>
+                  <span
+                    className={[
+                      'shrink-0 rounded-full px-2 py-0.5 text-xs',
+                      isActive
+                        ? 'bg-white/20'
+                        : 'border border-[#D5D3CC] text-[#245f48]/50',
+                    ].join(' ')}
+                  >
+                    {isActive ? 'Active' : 'Pending'}
+                  </span>
+                </div>
+              )
+            })}
+          </nav>
+        </aside>
+
+        <main className="flex min-w-0 flex-1 flex-col overflow-auto px-6 py-4">
+          <div className="mb-5 flex items-center justify-end">
+            <SubmissionCountBadge
+              submission_count={consolidationView?.submission_count ?? 0}
+              total_panelists={consolidationView?.total_panelists ?? 0}
+            />
+          </div>
+
+          {assignedPanelists.length === 0 && consolidationView === null ? (
+            <div className="flex flex-1 items-center justify-center rounded-lg border border-[#D5D3CC] bg-white p-4 text-sm font-medium text-[#245f48]/65">
+              Waiting for score submissions...
+            </div>
+          ) : (
+            <ConsolidationScoreGrid
+              criteria={consolidationView?.criteria ?? []}
+              panelists={panelists}
+              panelistNames={assignedPanelists}
+              student_name={activeStudentName}
+            />
+          )}
+        </main>
+      </div>
+
+      <footer className="border-t border-[#D5D3CC] bg-white px-6 py-3 text-center text-xs text-[#245f48]/65">
+        Dashboard updates within ≤5 s of submission (NFR-P3) · Zero manual tabulation errors
+      </footer>
+    </div>
+  )
+}
+
+export default ScoreConsolidationDashboard
