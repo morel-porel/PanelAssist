@@ -49,7 +49,7 @@ def _mark_document_failed(doc_id: str, reason: str) -> None:
         db.commit()
 
 
-def _index_document_background(doc_id: str, file_path: str, session_id: str, student_id: str) -> None:
+def _index_document_background(doc_id: str, file_path: str, session_id: str) -> None:
     try:
         if Path(file_path).suffix.lower() != ".pdf":
             _mark_document_failed(
@@ -64,7 +64,6 @@ def _index_document_background(doc_id: str, file_path: str, session_id: str, stu
                 pdf_path=file_path,
                 session_id=session_id,
                 doc_id=doc_id,
-                student_id=student_id,
             )
     except Exception:
         logger.exception("Document indexing failed for doc_id=%s", doc_id)
@@ -99,7 +98,6 @@ async def upload_document(
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     session_id: str = Form(...),
-    student_id: str = Form(...),
     _access_context: dict = Depends(document_access_gate),
     db: DBSession = Depends(get_db),
 ) -> dict:
@@ -115,14 +113,13 @@ async def upload_document(
     doc_id = str(uuid.uuid4())
     safe_filename = _safe_filename(original_filename)
     stored_filename = f"{doc_id}{extension}"
-    stored_path = UPLOAD_ROOT / session_id / student_id / stored_filename
+    stored_path = UPLOAD_ROOT / session_id / stored_filename
 
     await _save_upload(file, stored_path)
 
     document = StudentDocument(
         doc_id=doc_id,
         session_id=session_id,
-        student_id=student_id,
         original_filename=safe_filename,
         file_path=str(stored_path),
         indexing_status="pending",
@@ -135,7 +132,6 @@ async def upload_document(
         doc_id,
         str(stored_path),
         session_id,
-        student_id,
     )
 
     return {
@@ -148,7 +144,6 @@ async def upload_document(
 @router.get("/status")
 def document_status(
     session_id: str,
-    student_id: str,
     _access_context: dict = Depends(document_access_gate_query),
     db: DBSession = Depends(get_db),
 ) -> dict:
@@ -156,7 +151,6 @@ def document_status(
         db.query(StudentDocument)
         .filter(
             StudentDocument.session_id == session_id,
-            StudentDocument.student_id == student_id,
         )
         .order_by(StudentDocument.uploaded_at.desc())
         .first()
@@ -165,12 +159,11 @@ def document_status(
     if not document:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="No uploaded document found for this session and student",
+            detail="No uploaded document found for this session",
         )
 
     return {
         "session_id": session_id,
-        "student_id": student_id,
         "indexing_status": document.indexing_status,
     }
 

@@ -11,7 +11,14 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--pdf", required=True, help="Path to the PDF file.")
     parser.add_argument("--session_id", required=True, help="Session id for FAISS index key.")
     parser.add_argument("--doc_id", default=None, help="Optional existing student_documents doc_id.")
-    parser.add_argument("--student_id", default=None, help="Optional owning student id.")
+    parser.add_argument(
+        "--student_id",
+        default=None,
+        help=(
+            "Optional: only supply if indexing a per-student document "
+            "(not needed for group/session documents)."
+        ),
+    )
     parser.add_argument(
         "--index_root",
         default="faiss_indexes",
