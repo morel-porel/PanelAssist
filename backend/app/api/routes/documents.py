@@ -209,7 +209,10 @@ def manual_query(
     if not document:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="No indexed document found for this session. Ensure indexing has completed.",
+            detail=(
+                "No indexed document found for this session. Ensure the document has "
+                "been uploaded and indexed before the session begins."
+            ),
         )
 
     # Run semantic retrieval
@@ -228,7 +231,7 @@ def manual_query(
     # Write to retrieval_log
     log_entry = RetrievalLog(
         session_id=payload.session_id,
-        student_id=payload.student_id,
+        student_id=None,
         query_text=payload.query_text,
         trigger_type="manual",
         results_count=len(results),

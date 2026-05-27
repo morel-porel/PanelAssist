@@ -511,7 +511,6 @@ function SessionDashboard() {
             >
               <DocumentVerificationPanel
                 sessionId={sessionId}
-                studentId={currentStudentId}
               />
             </div>
           </div>

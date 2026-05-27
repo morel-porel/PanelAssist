@@ -75,17 +75,16 @@ function getDocumentQueryErrorMessage(status) {
   }
 
   if (status === 422) {
-    return 'Document not ready — please wait for indexing to complete.'
+    return 'No indexed document found for this session. Ensure the document has been uploaded and indexed before the session begins.'
   }
 
   return GENERIC_ERROR_MESSAGE
 }
 
-async function postDocumentQuery({ queryText, sessionId, studentId }) {
+async function postDocumentQuery({ queryText, sessionId }) {
   try {
     const response = await api.post('/api/documents/query', {
       session_id: sessionId,
-      student_id: studentId,
       query_text: queryText,
     })
     const data = response.data
@@ -108,7 +107,7 @@ async function postDocumentQuery({ queryText, sessionId, studentId }) {
   }
 }
 
-export default function ManualQueryInput({ sessionId, studentId, onResults }) {
+export default function ManualQueryInput({ sessionId, onResults }) {
   const [queryText, setQueryText] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
@@ -125,7 +124,6 @@ export default function ManualQueryInput({ sessionId, studentId, onResults }) {
       const results = await postDocumentQuery({
         queryText: queryText.trim(),
         sessionId,
-        studentId,
       })
 
       onResults(results)
@@ -134,7 +132,7 @@ export default function ManualQueryInput({ sessionId, studentId, onResults }) {
     } finally {
       setIsLoading(false)
     }
-  }, [isLoading, onResults, queryText, sessionId, studentId])
+  }, [isLoading, onResults, queryText, sessionId])
 
   const handleKeyDown = useCallback(
     (event) => {
