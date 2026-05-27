@@ -165,6 +165,7 @@ def document_status(
     return {
         "session_id": session_id,
         "indexing_status": document.indexing_status,
+        "failure_reason": document.failure_reason,
     }
 
 
