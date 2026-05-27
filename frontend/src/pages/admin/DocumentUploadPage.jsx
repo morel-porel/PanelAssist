@@ -22,10 +22,6 @@ export default function DocumentUploadPage() {
   const pollTimerRef = useRef(null)
 
   useEffect(() => {
-    setSessionId(storeSessionId ?? '')
-  }, [storeSessionId])
-
-  useEffect(() => {
     return () => {
       if (pollTimerRef.current) {
         clearTimeout(pollTimerRef.current)
@@ -54,7 +50,7 @@ export default function DocumentUploadPage() {
         },
       })
 
-      const nextStatus = response.data?.status
+      const nextStatus = response.data?.indexing_status
 
       if (nextStatus === 'ready') {
         stopPolling()
@@ -62,8 +58,10 @@ export default function DocumentUploadPage() {
         return
       }
 
-      if (nextStatus === 'error') {
-        updateError(response.data?.message ?? 'Upload failed, please try again')
+      if (nextStatus === 'failed') {
+        updateError(
+          response.data?.failure_reason ?? 'Upload failed, please try again',
+        )
         return
       }
 
