@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import api from '../../api/axios'
 
@@ -67,6 +67,8 @@ export default function SessionReadinessPage() {
   const [documentStatus, setDocumentStatus] = useState(null)
   const [documentError, setDocumentError] = useState('')
   const [documentLoading, setDocumentLoading] = useState(false)
+  const documentPollTimerRef = useRef(null)
+  const loadDocumentStatusRef = useRef(null)
 
   const students = useMemo(
     () => (Array.isArray(session?.student_names) ? session.student_names : []),
@@ -76,8 +78,11 @@ export default function SessionReadinessPage() {
   const rubricName = session?.rubric_name ?? 'Default defense rubric'
   const documentReady = documentStatus?.indexing_status === 'ready'
   const documentFailed = documentStatus?.indexing_status === 'failed'
+  const documentMissing = documentStatus?.indexing_status === 'missing'
+  const documentPending = documentStatus?.indexing_status === 'pending'
   const sessionReady =
     panelists.length > 0 && students.length > 0 && Boolean(rubricName) && documentReady
+  const uploadLink = `/admin/upload?session_id=${sessionId}`
 
   const loadPanelists = useCallback(async () => {
     if (!sessionId) return
@@ -98,24 +103,61 @@ export default function SessionReadinessPage() {
     }
   }, [sessionId])
 
-  const loadDocumentStatus = useCallback(async () => {
+  const stopDocumentPolling = useCallback(() => {
+    if (documentPollTimerRef.current) {
+      window.clearTimeout(documentPollTimerRef.current)
+      documentPollTimerRef.current = null
+    }
+  }, [])
+
+  const loadDocumentStatus = useCallback(async (isPoll = false) => {
     if (!sessionId) return
 
-    setDocumentLoading(true)
-    setDocumentError('')
+    stopDocumentPolling()
+    if (!isPoll) {
+      setDocumentLoading(true)
+      setDocumentError('')
+    }
 
     try {
       const response = await api.get('/api/documents/status', {
         params: { session_id: sessionId },
       })
+      const nextStatus = response.data?.indexing_status
+
       setDocumentStatus(response.data)
+
+      if (nextStatus === 'pending') {
+        documentPollTimerRef.current = window.setTimeout(() => {
+          loadDocumentStatusRef.current?.(true)
+        }, 3000)
+      }
     } catch (error) {
-      setDocumentStatus(null)
-      setDocumentError(getErrorMessage(error, 'No indexed document found yet'))
+      if (error?.response?.status === 404) {
+        setDocumentStatus({
+          indexing_status: 'missing',
+          original_filename: '',
+          failure_reason: null,
+        })
+        setDocumentError('')
+      } else {
+        setDocumentStatus({
+          indexing_status: 'error',
+          original_filename: '',
+          failure_reason: 'Unable to check document status',
+        })
+        setDocumentError(
+          getErrorMessage(error, 'Unable to check document status'),
+        )
+      }
     } finally {
       setDocumentLoading(false)
     }
-  }, [sessionId])
+  }, [sessionId, stopDocumentPolling])
+
+  useEffect(() => {
+    loadDocumentStatusRef.current = loadDocumentStatus
+  }, [loadDocumentStatus])
 
   useEffect(() => {
     const timerId = window.setTimeout(() => {
@@ -125,12 +167,80 @@ export default function SessionReadinessPage() {
 
     return () => {
       window.clearTimeout(timerId)
+      stopDocumentPolling()
     }
-  }, [loadDocumentStatus, loadPanelists])
+  }, [loadDocumentStatus, loadPanelists, stopDocumentPolling])
 
-  const documentDescription = documentStatus
-    ? `Latest document status: ${documentStatus.indexing_status}`
-    : documentError || 'Upload and index a PDF before the defense starts.'
+  const documentDescription = (() => {
+    if (documentLoading && !documentStatus) {
+      return (
+        <span className="text-xs text-[#245f48]/60">
+          Checking document status...
+        </span>
+      )
+    }
+
+    if (documentMissing) {
+      return (
+        <>
+          <span className="text-xs font-semibold text-red-700">
+            No document uploaded
+          </span>{' '}
+          <Link className="text-xs font-semibold text-[#2E7D5E] underline" to={uploadLink}>
+            Upload document
+          </Link>
+        </>
+      )
+    }
+
+    if (documentPending) {
+      return (
+        <>
+          <span className="text-xs text-[#245f48]/60">
+            <span className="mr-2 inline-block h-3 w-3 animate-spin rounded-full border-2 border-[#2E7D5E] border-t-transparent" />
+            Indexing in progress...
+          </span>
+          <br />
+          <span className="mt-0.5 text-xs text-[#245f48]/70">
+            {documentStatus?.original_filename}
+          </span>
+        </>
+      )
+    }
+
+    if (documentReady) {
+      return (
+        <>
+          <span className="text-xs font-semibold text-[#2E7D5E]">
+            Document ready ✓
+          </span>
+          <br />
+          <span className="mt-0.5 text-xs text-[#245f48]/70">
+            {documentStatus?.original_filename}
+          </span>
+        </>
+      )
+    }
+
+    if (documentFailed) {
+      return (
+        <>
+          <span className="text-xs font-semibold text-red-700">
+            Indexing failed — {documentStatus?.failure_reason || 'Please re-upload the document'}
+          </span>
+          <br />
+          <span className="mt-0.5 text-xs text-[#245f48]/70">
+            {documentStatus?.original_filename}
+          </span>{' '}
+          <Link className="text-xs font-semibold text-[#2E7D5E] underline" to={uploadLink}>
+            Re-upload document
+          </Link>
+        </>
+      )
+    }
+
+    return documentError || 'Upload and index a PDF before the defense starts.'
+  })()
 
   return (
     <div className="min-h-screen bg-[#F0EFEA] px-6 py-8 text-[#245f48]">
@@ -213,7 +323,7 @@ export default function SessionReadinessPage() {
               description={documentDescription}
               ready={documentReady}
               title="Document indexed"
-              warning={documentFailed || Boolean(documentError)}
+              warning={documentFailed || documentMissing || Boolean(documentError)}
             />
           </div>
         </section>
