@@ -91,3 +91,31 @@ def document_access_gate_query(
         credentials=credentials,
         db=db,
     )
+
+def require_admin(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+) -> dict:
+    if credentials is None or credentials.scheme.lower() != "bearer":
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Missing bearer token",
+        )
+
+    try:
+        payload = decode_session_jwt(credentials.credentials)
+    except JWTError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid bearer token",
+        ) from None
+
+    if payload.get("role") != "session_admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Administrator access required",
+        )
+
+    return {
+        "user_id": payload.get("user_id") or payload.get("sub"),
+        "name": payload.get("name"),
+    }

@@ -85,15 +85,16 @@ with engine.connect() as conn:
         print("👤  Creating users…")
 
         conn.execute(text("""
-            INSERT INTO users (user_id, name, role)
+            INSERT INTO users (user_id, name, role, password_hash)
             VALUES
-              (:admin_id,     'System Admin',    'session_admin'),
-              (:panelist1_id, 'Demo Panelist 1', 'panelist'),
-              (:panelist2_id, 'Demo Panelist 2', 'panelist')
+              (:admin_id,     'System Admin',    'session_admin', :admin_pw),
+              (:panelist1_id, 'Demo Panelist 1', 'panelist', 'NULL'),
+              (:panelist2_id, 'Demo Panelist 2', 'panelist', 'NULL')
         """), {
             "admin_id":     ADMIN_ID,
             "panelist1_id": PANELIST_1_ID,
             "panelist2_id": PANELIST_2_ID,
+            "admin_pw": PASSWORD_HASH, # added for admin
         })
 
         # ── 3. Rubric ────────────────────────────────────────────────────────
