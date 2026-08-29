@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session as DBSession
 
 from app.db.base import get_db
 from app.models.session import SessionPanelist
+from app.models.rubric import MIN_RUBRIC_CRITERIA
 from app.schemas.auth import SessionLoginRequest, SessionLoginResponse, StudentInfo
 from app.services.session_repository import SessionRepository
 from app.core.security import verify_password, create_session_jwt
@@ -41,10 +42,20 @@ def session_login(payload: SessionLoginRequest, db: DBSession = Depends(get_db))
         for s in students
     ]
 
-    # 4. Get rubric config (may be None before Module 4 sets it)
-    rubric_config = None
-    if session.rubric_id:
-        rubric_config = repo.get_rubric_config(session.rubric_id)
+    # 4. Resolve the default only when no rubric has been attached.
+    rubric_config = repo.resolve_rubric_config(session.rubric_id)
+    if rubric_config is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Attached rubric could not be loaded",
+        )
+    if not repo.is_rubric_usable(rubric_config):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=(
+                f"Attached rubric must include at least {MIN_RUBRIC_CRITERIA} usable criteria"
+            ),
+        )
 
     # 5. Assign panelist identity from the selected login slot.
     panelist_ids = [

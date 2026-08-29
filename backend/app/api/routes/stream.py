@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session as DBSession
 
 from app.core.security import decode_session_jwt
 from app.db.base import get_db
+from app.models.rubric import MIN_RUBRIC_CRITERIA
 from app.services import nlp_scoring_engine
 from app.services.asr_integration_service import ASRStreamingSession
 from app.services.scoring_websocket_emitter import scoring_websocket_emitter
@@ -17,33 +18,6 @@ from app.services.transcript_repository import TranscriptRepository
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/stream", tags=["stream"])
-
-DEFAULT_SCORING_CRITERIA = [
-    {
-        "criterion_id": "clarity",
-        "criterion_name": "Clarity",
-        "scale_min": 1,
-        "scale_max": 5,
-    },
-    {
-        "criterion_id": "pacing",
-        "criterion_name": "Pacing",
-        "scale_min": 1,
-        "scale_max": 5,
-    },
-    {
-        "criterion_id": "technical-vocabulary-use",
-        "criterion_name": "Technical Vocabulary Use",
-        "scale_min": 1,
-        "scale_max": 5,
-    },
-    {
-        "criterion_id": "coherence",
-        "criterion_name": "Coherence",
-        "scale_min": 1,
-        "scale_max": 5,
-    },
-]
 
 
 def _session_context_from_websocket(websocket: WebSocket) -> dict:
@@ -70,15 +44,7 @@ def _session_context_from_websocket(websocket: WebSocket) -> dict:
 
 
 def _criteria_from_rubric_config(rubric_config: dict | list | None) -> list[dict]:
-    if isinstance(rubric_config, list):
-        return rubric_config
-
-    if isinstance(rubric_config, dict):
-        criteria = rubric_config.get("criteria") or rubric_config.get("rubric_config")
-        if isinstance(criteria, list):
-            return criteria
-
-    return DEFAULT_SCORING_CRITERIA
+    return SessionRepository.criteria_from_rubric_config(rubric_config)
 
 
 def _sample_rate_from_websocket(websocket: WebSocket) -> int:
@@ -117,10 +83,22 @@ async def audio_stream(websocket: WebSocket, db: DBSession = Depends(get_db)):
 
     if rubric_config is None and session_id != "unknown":
         session = session_repo.find_by_id(session_id)
-        if session and session.rubric_id:
-            rubric_config = session_repo.get_rubric_config(session.rubric_id)
+        if session:
+            rubric_config = session_repo.resolve_rubric_config(session.rubric_id)
 
     criteria = _criteria_from_rubric_config(rubric_config)
+    if rubric_config is None or len(criteria) < MIN_RUBRIC_CRITERIA:
+        await websocket.send_json(
+            {
+                "type": "rubric_error",
+                "message": (
+                    f"Attached rubric must include at least {MIN_RUBRIC_CRITERIA} usable criteria."
+                ),
+            }
+        )
+        await websocket.close(code=1008, reason="Invalid rubric configuration")
+        return
+
     sample_rate = _sample_rate_from_websocket(websocket)
     asr = ASRStreamingSession(sample_rate=sample_rate)
     asr_connected = await asr.connect()

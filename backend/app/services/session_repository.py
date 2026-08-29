@@ -2,7 +2,12 @@
 from sqlalchemy.orm import Session as DBSession
 from app.models.session import Session, SessionPanelist
 from app.models.student import Student
-from app.models.rubric import Rubric
+from app.models.rubric import (
+    DEFAULT_RUBRIC_CRITERIA,
+    DEFAULT_RUBRIC_TEMPLATE,
+    MIN_RUBRIC_CRITERIA,
+    Rubric,
+)
 
 
 class SessionRepository:
@@ -36,7 +41,87 @@ class SessionRepository:
         rubric = self.db.query(Rubric).filter(Rubric.rubric_id == rubric_id).first()
         if not rubric:
             return None
-        return {"rubric_id": rubric.rubric_id, "name": rubric.name}
+        return self._rubric_to_config(rubric)
+
+    def resolve_rubric_config(self, rubric_id: str | None) -> dict | None:
+        if rubric_id is None:
+            return DEFAULT_RUBRIC_TEMPLATE
+        return self.get_rubric_config(rubric_id)
+
+    def get_attached_rubric_config(self, session_id: str) -> dict | None:
+        session = self.find_by_id(session_id)
+        if not session or not session.rubric_id:
+            return None
+
+        return self.get_rubric_config(session.rubric_id)
+
+    def get_template_rubrics(self) -> list[dict]:
+        rubrics = (
+            self.db.query(Rubric)
+            .filter(Rubric.is_template.is_(True))
+            .order_by(Rubric.name.asc())
+            .all()
+        )
+        return [self._rubric_to_config(rubric) for rubric in rubrics]
+
+    def is_rubric_usable(self, rubric_config: dict | None) -> bool:
+        criteria = self.criteria_from_rubric_config(rubric_config)
+        return len(criteria) >= MIN_RUBRIC_CRITERIA
+
+    @staticmethod
+    def criteria_from_rubric_config(rubric_config: dict | list | None) -> list[dict]:
+        if isinstance(rubric_config, list):
+            criteria = rubric_config
+        elif isinstance(rubric_config, dict):
+            criteria = rubric_config.get("criteria") or rubric_config.get("rubric_config")
+        else:
+            criteria = None
+
+        if not isinstance(criteria, list):
+            return []
+
+        usable_criteria = []
+        for criterion in criteria:
+            if not isinstance(criterion, dict):
+                continue
+
+            criterion_id = (
+                criterion.get("criterion_id")
+                or criterion.get("criterionId")
+                or criterion.get("id")
+            )
+            criterion_name = (
+                criterion.get("criterion_name")
+                or criterion.get("criterionName")
+                or criterion.get("name")
+            )
+            scale_min = criterion.get("scale_min", 1)
+            scale_max = criterion.get("scale_max", 5)
+
+            if criterion_id is None or criterion_name is None:
+                continue
+
+            usable_criteria.append(
+                {
+                    **criterion,
+                    "criterion_id": str(criterion_id),
+                    "criterion_name": str(criterion_name),
+                    "scale_min": scale_min,
+                    "scale_max": scale_max,
+                }
+            )
+
+        return usable_criteria
+
+    @staticmethod
+    def _rubric_to_config(rubric: Rubric) -> dict:
+        return {
+            "rubric_id": rubric.rubric_id,
+            "name": rubric.name,
+            "is_template": bool(rubric.is_template),
+            # Rubric model has no persisted criteria yet; all rubrics use the fixed default set.
+            "criteria": [dict(criterion) for criterion in DEFAULT_RUBRIC_CRITERIA],
+        }
 
     def get_panelist_id_by_user(self, session_id: str, user_id: str) -> str | None:
         record = (

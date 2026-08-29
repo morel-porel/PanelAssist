@@ -7,29 +7,52 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session as DBSession
 
 from app.db.base import get_db
+from app.models.rubric import MIN_RUBRIC_CRITERIA
 from app.schemas.scores import ScoreSubmitRequest, ScoreSubmitResponse
 from app.services.score_audit_logger import ScoreAuditLogger
 from app.services.score_consolidation import ScoreConsolidationEngine
+from app.services.session_repository import SessionRepository
 from app.websockets.consolidation_emitter import consolidation_websocket_emitter
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/scores", tags=["scores"])
 
-REQUIRED_CRITERIA = {
-    "Clarity",
-    "Pacing",
-    "Technical Vocabulary Use",
-    "Coherence",
-}
-
 
 @router.post("/submit", response_model=ScoreSubmitResponse)
 def submit_scores(payload: ScoreSubmitRequest, db: DBSession = Depends(get_db)):
 
-    # 1. Server-side validation - all 4 criteria must have values
+    # 1. Server-side validation - the attached rubric's first 4 criteria must have values.
+    session_repo = SessionRepository(db)
+    session = session_repo.find_by_id(payload.session_id)
+    if not session:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Session not found",
+        )
+
+    rubric_config = session_repo.resolve_rubric_config(session.rubric_id)
+    if rubric_config is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Attached rubric could not be loaded",
+        )
+
+    required_criteria = {
+        criterion["criterion_name"]
+        for criterion in session_repo.criteria_from_rubric_config(rubric_config)[
+            :MIN_RUBRIC_CRITERIA
+        ]
+    }
+
+    if len(required_criteria) < MIN_RUBRIC_CRITERIA:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Attached rubric must include at least four usable criteria",
+        )
+
     submitted_criteria = {s.criterion for s in payload.scores}
-    missing = REQUIRED_CRITERIA - submitted_criteria
+    missing = required_criteria - submitted_criteria
     if missing:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
