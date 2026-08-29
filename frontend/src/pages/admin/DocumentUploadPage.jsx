@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import api from '../../api/axios'
 import useSessionStore from '../../store/sessionStore'
@@ -23,6 +23,7 @@ export default function DocumentUploadPage() {
   const [status, setStatus] = useState('idle')
   const [errorMessage, setErrorMessage] = useState('')
   const pollTimerRef = useRef(null)
+  const pollStatusRef = useRef(null)
 
   useEffect(() => {
     return () => {
@@ -32,20 +33,20 @@ export default function DocumentUploadPage() {
     }
   }, [])
 
-  const stopPolling = () => {
+  const stopPolling = useCallback(() => {
     if (pollTimerRef.current) {
       clearTimeout(pollTimerRef.current)
       pollTimerRef.current = null
     }
-  }
+  }, [])
 
-  const updateError = (message) => {
+  const updateError = useCallback((message) => {
     stopPolling()
     setStatus('error')
     setErrorMessage(message)
-  }
+  }, [stopPolling])
 
-  const pollStatus = async (targetSessionId) => {
+  const pollStatus = useCallback(async (targetSessionId) => {
     try {
       const response = await api.get('/api/documents/status', {
         params: {
@@ -70,12 +71,27 @@ export default function DocumentUploadPage() {
 
       setStatus('indexing')
       pollTimerRef.current = setTimeout(() => {
-        pollStatus(targetSessionId)
+        pollStatusRef.current?.(targetSessionId)
       }, 2000)
     } catch (error) {
       updateError(getErrorMessage(error, 'Upload failed, please try again'))
     }
-  }
+  }, [stopPolling, updateError])
+
+  useEffect(() => {
+    pollStatusRef.current = pollStatus
+  }, [pollStatus])
+
+  useEffect(() => {
+    const initialSessionId = String(sessionId).trim()
+    if (!initialSessionId) return
+
+    const timerId = window.setTimeout(() => {
+      pollStatus(initialSessionId)
+    }, 0)
+
+    return () => window.clearTimeout(timerId)
+  }, [pollStatus, sessionId])
 
   const handleFileChange = (event) => {
     const file = event.target.files?.[0] ?? null
@@ -206,7 +222,7 @@ export default function DocumentUploadPage() {
               </button>
             </div>
 
-            {status === 'ready' && querySessionId ? (
+            {status === 'ready' && Boolean(sessionId.trim()) ? (
                 <div className="mt-5">
                   <Link
                       className="rounded-full bg-[#2E7D5E] px-5 py-2 text-sm font-semibold text-white hover:bg-[#245f48]"

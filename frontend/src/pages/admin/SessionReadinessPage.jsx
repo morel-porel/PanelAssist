@@ -110,12 +110,14 @@ export default function SessionReadinessPage() {
     }
   }, [])
 
-  const loadDocumentStatus = useCallback(async () => {
+  const loadDocumentStatus = useCallback(async (isPoll = false) => {
     if (!sessionId) return
 
     stopDocumentPolling()
-    setDocumentLoading(true)
-    setDocumentError('')
+    if (!isPoll) {
+      setDocumentLoading(true)
+      setDocumentError('')
+    }
 
     try {
       const response = await api.get('/api/documents/status', {
@@ -127,7 +129,7 @@ export default function SessionReadinessPage() {
 
       if (nextStatus === 'pending') {
         documentPollTimerRef.current = window.setTimeout(() => {
-          loadDocumentStatusRef.current?.()
+          loadDocumentStatusRef.current?.(true)
         }, 3000)
       }
     } catch (error) {
@@ -321,7 +323,7 @@ export default function SessionReadinessPage() {
               description={documentDescription}
               ready={documentReady}
               title="Document indexed"
-              warning={documentPending || documentFailed || documentMissing || Boolean(documentError)}
+              warning={documentFailed || documentMissing || Boolean(documentError)}
             />
           </div>
         </section>
