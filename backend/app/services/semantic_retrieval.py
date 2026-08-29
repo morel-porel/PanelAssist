@@ -91,10 +91,24 @@ class SemanticRetrievalEngine:
             if rank > TOP_K:
                 break
 
-            meta = metadata[faiss_id]
-            chunk = self.db.get(DocumentChunk, meta["chunk_id"])
-            if not chunk:
+            if faiss_id >= len(metadata):
                 continue
+
+            meta = metadata[faiss_id]
+            chunk_id = meta.get("chunk_id") if isinstance(meta, dict) else None
+            if not chunk_id:
+                continue
+
+            chunk = self.db.get(DocumentChunk, chunk_id)
+            document = chunk.document if chunk else None
+            if (
+                not chunk
+                or not document
+                or document.session_id != session_id
+                or document.indexing_status != "ready"
+            ):
+                continue
+
             seen_chunk_ids.add(chunk.chunk_id)
 
             results.append(
