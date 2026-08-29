@@ -45,6 +45,16 @@ def session_login(payload: SessionLoginRequest, db: DBSession = Depends(get_db))
     rubric_config = None
     if session.rubric_id:
         rubric_config = repo.get_rubric_config(session.rubric_id)
+        if rubric_config is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Attached rubric could not be loaded",
+            )
+        if not repo.is_rubric_usable(rubric_config):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Attached rubric must include at least four usable criteria",
+            )
 
     # 5. Assign panelist identity from the selected login slot.
     panelist_ids = [

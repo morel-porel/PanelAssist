@@ -18,33 +18,6 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/stream", tags=["stream"])
 
-DEFAULT_SCORING_CRITERIA = [
-    {
-        "criterion_id": "clarity",
-        "criterion_name": "Clarity",
-        "scale_min": 1,
-        "scale_max": 5,
-    },
-    {
-        "criterion_id": "pacing",
-        "criterion_name": "Pacing",
-        "scale_min": 1,
-        "scale_max": 5,
-    },
-    {
-        "criterion_id": "technical-vocabulary-use",
-        "criterion_name": "Technical Vocabulary Use",
-        "scale_min": 1,
-        "scale_max": 5,
-    },
-    {
-        "criterion_id": "coherence",
-        "criterion_name": "Coherence",
-        "scale_min": 1,
-        "scale_max": 5,
-    },
-]
-
 
 def _session_context_from_websocket(websocket: WebSocket) -> dict:
     context = {
@@ -70,15 +43,7 @@ def _session_context_from_websocket(websocket: WebSocket) -> dict:
 
 
 def _criteria_from_rubric_config(rubric_config: dict | list | None) -> list[dict]:
-    if isinstance(rubric_config, list):
-        return rubric_config
-
-    if isinstance(rubric_config, dict):
-        criteria = rubric_config.get("criteria") or rubric_config.get("rubric_config")
-        if isinstance(criteria, list):
-            return criteria
-
-    return DEFAULT_SCORING_CRITERIA
+    return SessionRepository.criteria_from_rubric_config(rubric_config)
 
 
 def _sample_rate_from_websocket(websocket: WebSocket) -> int:
@@ -121,6 +86,16 @@ async def audio_stream(websocket: WebSocket, db: DBSession = Depends(get_db)):
             rubric_config = session_repo.get_rubric_config(session.rubric_id)
 
     criteria = _criteria_from_rubric_config(rubric_config)
+    if len(criteria) < 4:
+        await websocket.send_json(
+            {
+                "type": "rubric_error",
+                "message": "Attached rubric must include at least four usable criteria.",
+            }
+        )
+        await websocket.close(code=1008, reason="Invalid rubric configuration")
+        return
+
     sample_rate = _sample_rate_from_websocket(websocket)
     asr = ASRStreamingSession(sample_rate=sample_rate)
     asr_connected = await asr.connect()
