@@ -22,6 +22,7 @@ _SHARED_EMBEDDING_MODEL = None
 @dataclass
 class RetrievalResult:
     rank: int
+    source_filename: str
     section_label: str | None
     page_number: int
     passage_text: str
@@ -99,6 +100,7 @@ class SemanticRetrievalEngine:
             results.append(
                 RetrievalResult(
                     rank=rank,
+                    source_filename=chunk.document.original_filename,
                     section_label=chunk.section_label,
                     page_number=chunk.page_number,
                     passage_text=chunk.text,
@@ -176,6 +178,7 @@ class SemanticRetrievalEngine:
             results.append(
                 RetrievalResult(
                     rank=rank,
+                    source_filename=chunk.document.original_filename,
                     section_label=chunk.section_label,
                     page_number=chunk.page_number,
                     passage_text=chunk.text,
