@@ -1,9 +1,12 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import api from '../../api/axios'
 
 const inputClassName =
   'rounded-md border border-[#D5D3CC] px-3 py-2 text-sm font-medium text-[#245f48] outline-none transition focus:border-[#2E7D5E] focus:ring-2 focus:ring-[#2E7D5E]/20'
+
+const CREATED_SESSION_STORAGE_PREFIX = 'panelassist_created_session_'
+const MIN_RUBRIC_CRITERIA = 4
 
 const initialForm = {
   title: '',
@@ -63,9 +66,23 @@ function normalizeList(items) {
   return items.map((item) => item.trim()).filter(Boolean)
 }
 
+function hasUsableCriteria(rubricConfig) {
+  return Array.isArray(rubricConfig?.criteria) &&
+    rubricConfig.criteria.length >= MIN_RUBRIC_CRITERIA
+}
+
 function formatTime(value) {
   if (!value) return ''
   return value.length === 5 ? `${value}:00` : value
+}
+
+function storeCreatedSession(session) {
+  if (!session?.session_id) return
+
+  sessionStorage.setItem(
+    `${CREATED_SESSION_STORAGE_PREFIX}${session.session_id}`,
+    JSON.stringify(session),
+  )
 }
 
 function getValidationErrors(details) {
@@ -136,6 +153,36 @@ function TextInput({
   )
 }
 
+function SelectInput({
+  disabled = false,
+  error,
+  helperText,
+  label,
+  onChange,
+  options,
+  value,
+}) {
+  return (
+    <label className="flex flex-col gap-2 text-sm font-semibold text-[#245f48]">
+      {label}
+      <select
+        className={`${inputClassName} bg-white disabled:cursor-not-allowed disabled:bg-[#F0EFEA] disabled:text-[#245f48]/60`}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.value)}
+        value={value}
+      >
+        {options.map((option) => (
+          <option key={option.rubric_id} value={option.rubric_id}>
+            {option.name}
+          </option>
+        ))}
+      </select>
+      {helperText ? <HelperText>{helperText}</HelperText> : null}
+      <FieldError>{error}</FieldError>
+    </label>
+  )
+}
+
 function RepeatableRows({
   addLabel,
   error,
@@ -196,6 +243,69 @@ export default function SessionAdministrationPage() {
   const [createdSession, setCreatedSession] = useState(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [copyMessage, setCopyMessage] = useState('')
+  const [rubrics, setRubrics] = useState([])
+  const [rubricLoading, setRubricLoading] = useState(false)
+  const [rubricError, setRubricError] = useState('')
+  const [selectedRubricConfig, setSelectedRubricConfig] = useState(null)
+  const [rubricPreviewLoading, setRubricPreviewLoading] = useState(false)
+  const [rubricPreviewError, setRubricPreviewError] = useState('')
+
+  useEffect(() => {
+    if (!adminUser) {
+      return undefined
+    }
+
+    let isMounted = true
+
+    const loadRubrics = async () => {
+      setRubricLoading(true)
+      setRubricError('')
+
+      try {
+        const response = await api.get('/api/rubrics')
+        const templateRubrics = Array.isArray(response.data?.rubrics)
+          ? response.data.rubrics
+          : []
+
+        if (!isMounted) return
+
+        const usableRubrics = templateRubrics.filter(
+          (rubric) => rubric?.rubric_id && hasUsableCriteria(rubric),
+        )
+        setRubrics(usableRubrics)
+
+        if (usableRubrics.length > 0) {
+          setForm((current) => ({
+            ...current,
+            rubric_id: current.rubric_id || usableRubrics[0].rubric_id,
+          }))
+          setSelectedRubricConfig((current) => current ?? usableRubrics[0])
+        } else {
+          setRubricError('No rubric template with at least four criteria is available.')
+        }
+      } catch (error) {
+        if (!isMounted) return
+
+        setRubrics([])
+        setRubricError(
+          getErrorMessage(
+            error,
+            'Could not load rubric templates. A rubric is required to create a session.',
+          ),
+        )
+      } finally {
+        if (isMounted) {
+          setRubricLoading(false)
+        }
+      }
+    }
+
+    loadRubrics()
+
+    return () => {
+      isMounted = false
+    }
+  }, [adminUser])
 
   const canSubmit = useMemo(
     () =>
@@ -203,7 +313,8 @@ export default function SessionAdministrationPage() {
         form.title.trim() &&
           form.defense_date &&
           form.session_code.trim() &&
-          form.password,
+            form.password &&
+            form.rubric_id,
       ),
     [form],
   )
@@ -241,6 +352,25 @@ export default function SessionAdministrationPage() {
       const nextItems = current.filter((_, itemIndex) => itemIndex !== index)
       return nextItems.length > 0 ? nextItems : ['']
     })
+  }
+
+  const handleRubricChange = async (rubricId) => {
+    updateForm('rubric_id', rubricId)
+    setSelectedRubricConfig(null)
+    setRubricPreviewError('')
+
+    setRubricPreviewLoading(true)
+
+    try {
+      const response = await api.get(`/api/rubrics/${rubricId}`)
+      setSelectedRubricConfig(response.data)
+    } catch (error) {
+      setRubricPreviewError(
+        getErrorMessage(error, 'Could not load rubric criteria'),
+      )
+    } finally {
+      setRubricPreviewLoading(false)
+    }
   }
 
   const handleAdminLogin = async (event) => {
@@ -290,9 +420,7 @@ export default function SessionAdministrationPage() {
       payload.defense_time = formatTime(form.defense_time)
     }
 
-    if (form.rubric_id.trim()) {
-      payload.rubric_id = form.rubric_id.trim()
-    }
+    payload.rubric_id = form.rubric_id.trim()
 
     return payload
   }
@@ -304,6 +432,15 @@ export default function SessionAdministrationPage() {
       return
     }
 
+    if (!hasUsableCriteria(selectedRubricConfig)) {
+      setFieldErrors((current) => ({
+        ...current,
+        rubric_id: `Select a rubric with at least ${MIN_RUBRIC_CRITERIA} criteria.`,
+      }))
+      setErrorMessage('The selected rubric must include at least four criteria.')
+      return
+    }
+
     setIsSubmitting(true)
     setErrorMessage('')
     setFieldErrors(initialFieldErrors)
@@ -311,7 +448,21 @@ export default function SessionAdministrationPage() {
 
     try {
       const response = await api.post('/api/sessions', buildPayload())
-      setCreatedSession(response.data)
+      const selectedRubric = rubrics.find(
+        (rubric) => rubric.rubric_id === form.rubric_id,
+      )
+
+      const nextCreatedSession = {
+        ...response.data,
+        defense_date: form.defense_date,
+        defense_time: form.defense_time,
+        panelist_ids: normalizeList(panelistIds),
+        student_names: normalizeList(studentNames),
+        rubric_name: selectedRubric?.name ?? selectedRubricConfig.name,
+      }
+
+      storeCreatedSession(nextCreatedSession)
+      setCreatedSession(nextCreatedSession)
     } catch (error) {
       const status = error?.response?.status
 
@@ -475,13 +626,61 @@ export default function SessionAdministrationPage() {
                   type="password"
                   value={form.password}
                 />
-                <TextInput
+                <SelectInput
+                  disabled={rubricLoading}
                   error={fieldErrors.rubric_id}
-                  helperText="Leave blank to use default rubric"
-                  label="Rubric ID"
-                  onChange={(value) => updateForm('rubric_id', value)}
+                  helperText={
+                    rubricError ||
+                    'A faculty-approved rubric template is required for this session.'
+                  }
+                  label="Rubric template"
+                  onChange={handleRubricChange}
+                  options={rubrics}
                   value={form.rubric_id}
                 />
+
+                {rubricPreviewLoading || rubricPreviewError || selectedRubricConfig ? (
+                  <section className="rounded-lg border border-[#D5D3CC] bg-white p-5">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-[#2E7D5E]">
+                      Rubric criteria preview
+                    </p>
+                    {rubricPreviewLoading ? (
+                      <p className="mt-3 text-sm text-[#245f48]/70">
+                        Loading criteria...
+                      </p>
+                    ) : null}
+                    {rubricPreviewError ? (
+                      <div className="mt-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">
+                        {rubricPreviewError}
+                      </div>
+                    ) : null}
+                    {selectedRubricConfig ? (
+                      <div className="mt-3 grid gap-3">
+                        <p className="text-sm font-semibold text-[#245f48]">
+                          {selectedRubricConfig.name}
+                        </p>
+                        {(selectedRubricConfig.criteria ?? []).slice(0, MIN_RUBRIC_CRITERIA).map((criterion) => (
+                          <div
+                            className="rounded-md border border-[#D5D3CC] bg-[#F0EFEA] px-3 py-2"
+                            key={criterion.criterion_id}
+                          >
+                            <p className="text-sm font-semibold text-[#245f48]">
+                              {criterion.criterion_name}
+                            </p>
+                            {criterion.description ? (
+                              <p className="mt-1 text-xs text-[#245f48]/70">
+                                {criterion.description}
+                              </p>
+                            ) : null}
+                            <p className="mt-1 text-xs text-[#245f48]/70">
+                              Scale: {criterion.scale_min} to {criterion.scale_max}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
+                  </section>
+                ) : null}
 
                 <RepeatableRows
                   addLabel="+ Add Panelist"
@@ -553,6 +752,9 @@ export default function SessionAdministrationPage() {
                   <p>Session code: {createdSession.session_code}</p>
                   <p>Title: {createdSession.title}</p>
                   <p>Status: {createdSession.status}</p>
+                  <p>Rubric: {createdSession.rubric_name}</p>
+                  <p>Panelists: {createdSession.panelist_ids.length}</p>
+                  <p>Students: {createdSession.student_names.length}</p>
                 </div>
 
                 <div className="mt-4 flex flex-wrap gap-3">
