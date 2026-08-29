@@ -14,6 +14,11 @@ from app.models.document import DocumentChunk, StudentDocument
 CHUNK_SIZE_TOKENS = 300
 CHUNK_OVERLAP_TOKENS = 50
 EMBEDDING_MODEL_NAME = "all-MiniLM-L6-v2"
+INDEX_STATUS_PENDING = "pending"
+INDEX_STATUS_READY = "ready"
+INDEX_STATUS_FAILED = "failed"
+SUPPORTED_UPLOAD_EXTENSIONS = {".pdf"}
+MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -59,34 +64,41 @@ class DocumentIndexingService:
         session_id: str,
         doc_id: str | None = None,
         student_id: str | None = None,
-    ) -> DocumentIndexingResult:
+        original_filename: str | None = None,
+    ) -> DocumentIndexingResult | None:
         pdf_path = Path(pdf_path)
         document = self._get_or_create_document(
             pdf_path=pdf_path,
             session_id=session_id,
             doc_id=doc_id,
             student_id=student_id,
+            original_filename=original_filename,
         )
 
+        if document.indexing_status != INDEX_STATUS_PENDING:
+            return None
+
         try:
-            self._set_status(document, "extracting")
             pages = self.extract_pdf_text(pdf_path)
 
-            self._set_status(document, "chunking")
+            if not self._is_pending(document.doc_id):
+                return None
             chunks = self.chunk_pages(pages)
 
-            self._set_status(document, "indexing")
+            if not self._is_pending(document.doc_id):
+                return None
             self._replace_document_chunks(document.doc_id, chunks)
             self.db.commit()
 
+            if not self._mark_ready_if_pending(document.doc_id):
+                return None
             faiss_index_path, faiss_metadata_path = self.rebuild_session_index(
                 session_id
             )
 
-            document.indexing_status = "ready"
-            document.failure_reason = None
-            document.indexed_at = datetime.utcnow()
-            self.db.commit()
+            document = self.db.get(StudentDocument, document.doc_id)
+            if not document or document.indexing_status != INDEX_STATUS_READY:
+                return None
 
             return DocumentIndexingResult(
                 doc_id=document.doc_id,
@@ -99,7 +111,7 @@ class DocumentIndexingService:
             self.db.rollback()
             document = self.db.get(StudentDocument, document.doc_id)
             if document:
-                document.indexing_status = "failed"
+                document.indexing_status = INDEX_STATUS_FAILED
                 document.failure_reason = str(error)
                 self.db.commit()
             raise
@@ -170,7 +182,10 @@ class DocumentIndexingService:
         chunk_rows = (
             self.db.query(DocumentChunk)
             .join(StudentDocument, DocumentChunk.doc_id == StudentDocument.doc_id)
-            .filter(StudentDocument.session_id == session_id)
+            .filter(
+                StudentDocument.session_id == session_id,
+                StudentDocument.indexing_status == INDEX_STATUS_READY,
+            )
             .order_by(StudentDocument.doc_id, DocumentChunk.chunk_sequence)
             .all()
         )
@@ -203,6 +218,7 @@ class DocumentIndexingService:
                         "faiss_id": index_position,
                         "doc_id": chunk.doc_id,
                         "chunk_id": chunk.chunk_id,
+                        "source_filename": chunk.document.original_filename,
                         "page_number": chunk.page_number,
                         "chunk_sequence": chunk.chunk_sequence,
                         "section_label": chunk.section_label,
@@ -223,34 +239,65 @@ class DocumentIndexingService:
         session_id: str,
         doc_id: str | None,
         student_id: str | None,
+        original_filename: str | None,
     ) -> StudentDocument:
         document = self.db.get(StudentDocument, doc_id) if doc_id else None
 
         if document:
-            document.session_id = session_id
-            document.student_id = student_id or document.student_id
-            document.original_filename = pdf_path.name
-            document.file_path = str(pdf_path)
-            document.indexing_status = "pending"
-            document.failure_reason = None
-            self.db.commit()
             return document
 
         document = StudentDocument(
             doc_id=doc_id or str(uuid.uuid4()),
             session_id=session_id,
             student_id=student_id,
-            original_filename=pdf_path.name,
+            original_filename=original_filename or pdf_path.name,
             file_path=str(pdf_path),
-            indexing_status="pending",
+            indexing_status=INDEX_STATUS_PENDING,
         )
         self.db.add(document)
         self.db.commit()
         return document
 
-    def _set_status(self, document: StudentDocument, status: str) -> None:
-        document.indexing_status = status
+    def _is_pending(self, doc_id: str) -> bool:
+        document = self.db.get(StudentDocument, doc_id)
+        return bool(document and document.indexing_status == INDEX_STATUS_PENDING)
+
+    def _mark_ready_if_pending(self, doc_id: str) -> bool:
+        document = self.db.get(StudentDocument, doc_id)
+        if not document or document.indexing_status != INDEX_STATUS_PENDING:
+            return False
+
+        newer_document_exists = (
+            self.db.query(StudentDocument)
+            .filter(
+                StudentDocument.session_id == document.session_id,
+                StudentDocument.uploaded_at > document.uploaded_at,
+            )
+            .first()
+        )
+        if newer_document_exists:
+            document.indexing_status = INDEX_STATUS_FAILED
+            document.failure_reason = "Superseded by a newer session document upload."
+            self.db.commit()
+            return False
+
+        updated_rows = (
+            self.db.query(StudentDocument)
+            .filter(
+                StudentDocument.doc_id == doc_id,
+                StudentDocument.indexing_status == INDEX_STATUS_PENDING,
+            )
+            .update(
+                {
+                    StudentDocument.indexing_status: INDEX_STATUS_READY,
+                    StudentDocument.failure_reason: None,
+                    StudentDocument.indexed_at: datetime.utcnow(),
+                },
+                synchronize_session=False,
+            )
+        )
         self.db.commit()
+        return updated_rows == 1
 
     def _replace_document_chunks(self, doc_id: str, chunks: list[TextChunk]) -> None:
         self.db.query(DocumentChunk).filter(DocumentChunk.doc_id == doc_id).delete()

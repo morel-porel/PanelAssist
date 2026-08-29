@@ -22,6 +22,7 @@ _SHARED_EMBEDDING_MODEL = None
 @dataclass
 class RetrievalResult:
     rank: int
+    source_filename: str
     section_label: str | None
     page_number: int
     passage_text: str
@@ -90,15 +91,30 @@ class SemanticRetrievalEngine:
             if rank > TOP_K:
                 break
 
-            meta = metadata[faiss_id]
-            chunk = self.db.get(DocumentChunk, meta["chunk_id"])
-            if not chunk:
+            if faiss_id >= len(metadata):
                 continue
+
+            meta = metadata[faiss_id]
+            chunk_id = meta.get("chunk_id") if isinstance(meta, dict) else None
+            if not chunk_id:
+                continue
+
+            chunk = self.db.get(DocumentChunk, chunk_id)
+            document = chunk.document if chunk else None
+            if (
+                not chunk
+                or not document
+                or document.session_id != session_id
+                or document.indexing_status != "ready"
+            ):
+                continue
+
             seen_chunk_ids.add(chunk.chunk_id)
 
             results.append(
                 RetrievalResult(
                     rank=rank,
+                    source_filename=chunk.document.original_filename,
                     section_label=chunk.section_label,
                     page_number=chunk.page_number,
                     passage_text=chunk.text,
@@ -176,6 +192,7 @@ class SemanticRetrievalEngine:
             results.append(
                 RetrievalResult(
                     rank=rank,
+                    source_filename=chunk.document.original_filename,
                     section_label=chunk.section_label,
                     page_number=chunk.page_number,
                     passage_text=chunk.text,

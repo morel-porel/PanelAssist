@@ -4,7 +4,13 @@ import uuid
 from pathlib import Path
 from app.models.retrieval_log import RetrievalLog
 from app.services.semantic_retrieval import SemanticRetrievalEngine
-from app.schemas.documents import ManualQueryRequest, ManualQueryResponse, QueryResultItem
+from app.schemas.documents import (
+    DocumentStatusResponse,
+    DocumentUploadResponse,
+    ManualQueryRequest,
+    ManualQueryResponse,
+    QueryResultItem,
+)
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 bearer_scheme = HTTPBearer(auto_error=False)
 from fastapi import (
@@ -22,14 +28,19 @@ from sqlalchemy.orm import Session as DBSession
 from app.api.deps import document_access_gate, document_access_gate_query
 from app.db.base import SessionLocal, get_db
 from app.models.document import StudentDocument
-from app.services.document_indexing import DocumentIndexingService
+from app.services.document_indexing import (
+    INDEX_STATUS_FAILED,
+    INDEX_STATUS_PENDING,
+    INDEX_STATUS_READY,
+    MAX_UPLOAD_BYTES,
+    SUPPORTED_UPLOAD_EXTENSIONS,
+    DocumentIndexingService,
+)
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/documents", tags=["documents"])
 
-ALLOWED_EXTENSIONS = {".pdf", ".docx"}
-MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 UPLOAD_ROOT = Path("uploaded_documents")
 
 
@@ -44,17 +55,22 @@ def _mark_document_failed(doc_id: str, reason: str) -> None:
         if not document:
             return
 
-        document.indexing_status = "failed"
+        document.indexing_status = INDEX_STATUS_FAILED
         document.failure_reason = reason
         db.commit()
 
 
-def _index_document_background(doc_id: str, file_path: str, session_id: str) -> None:
+def _index_document_background(
+    doc_id: str,
+    file_path: str,
+    session_id: str,
+    original_filename: str,
+) -> None:
     try:
         if Path(file_path).suffix.lower() != ".pdf":
             _mark_document_failed(
                 doc_id,
-                "DOCX indexing is not implemented yet; upload a PDF for indexing.",
+                "Only PDF indexing is supported.",
             )
             return
 
@@ -64,9 +80,49 @@ def _index_document_background(doc_id: str, file_path: str, session_id: str) -> 
                 pdf_path=file_path,
                 session_id=session_id,
                 doc_id=doc_id,
+                original_filename=original_filename,
             )
-    except Exception:
+    except Exception as error:
         logger.exception("Document indexing failed for doc_id=%s", doc_id)
+        _mark_document_failed(doc_id, str(error))
+
+
+def _reject_superseded_session_documents(
+    db: DBSession,
+    *,
+    session_id: str,
+    active_doc_id: str,
+) -> None:
+    old_documents = (
+        db.query(StudentDocument)
+        .filter(
+            StudentDocument.session_id == session_id,
+            StudentDocument.doc_id != active_doc_id,
+        )
+        .all()
+    )
+
+    for document in old_documents:
+        document.indexing_status = INDEX_STATUS_FAILED
+        document.failure_reason = "Superseded by a newer session document upload."
+
+
+def _assert_pdf_signature(file_path: Path) -> None:
+    with file_path.open("rb") as uploaded_file:
+        if uploaded_file.read(5) != b"%PDF-":
+            file_path.unlink(missing_ok=True)
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Uploaded file is not a valid PDF",
+            )
+
+
+def _public_indexing_status(indexing_status: str) -> str:
+    if indexing_status == INDEX_STATUS_READY:
+        return INDEX_STATUS_READY
+    if indexing_status == INDEX_STATUS_FAILED:
+        return INDEX_STATUS_FAILED
+    return INDEX_STATUS_PENDING
 
 
 async def _save_upload(file: UploadFile, destination: Path) -> int:
@@ -93,7 +149,7 @@ async def _save_upload(file: UploadFile, destination: Path) -> int:
     return total_bytes
 
 
-@router.post("/upload")
+@router.post("/upload", response_model=DocumentUploadResponse)
 async def upload_document(
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
@@ -104,10 +160,10 @@ async def upload_document(
     original_filename = file.filename or ""
     extension = Path(original_filename).suffix.lower()
 
-    if extension not in ALLOWED_EXTENSIONS:
+    if extension not in SUPPORTED_UPLOAD_EXTENSIONS:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Only .pdf and .docx files are supported",
+            detail="Only PDF files are supported",
         )
 
     doc_id = str(uuid.uuid4())
@@ -116,15 +172,21 @@ async def upload_document(
     stored_path = UPLOAD_ROOT / session_id / stored_filename
 
     await _save_upload(file, stored_path)
+    _assert_pdf_signature(stored_path)
 
     document = StudentDocument(
         doc_id=doc_id,
         session_id=session_id,
         original_filename=safe_filename,
         file_path=str(stored_path),
-        indexing_status="pending",
+        indexing_status=INDEX_STATUS_PENDING,
     )
     db.add(document)
+    _reject_superseded_session_documents(
+        db,
+        session_id=session_id,
+        active_doc_id=doc_id,
+    )
     db.commit()
 
     background_tasks.add_task(
@@ -132,16 +194,19 @@ async def upload_document(
         doc_id,
         str(stored_path),
         session_id,
+        safe_filename,
     )
 
     return {
         "doc_id": doc_id,
-        "indexing_status": "pending",
+        "session_id": session_id,
+        "original_filename": safe_filename,
+        "indexing_status": INDEX_STATUS_PENDING,
         "chunks_indexed": 0,
     }
 
 
-@router.get("/status")
+@router.get("/status", response_model=DocumentStatusResponse)
 def document_status(
     session_id: str,
     _access_context: dict = Depends(document_access_gate_query),
@@ -163,8 +228,10 @@ def document_status(
         )
 
     return {
+        "doc_id": document.doc_id,
         "session_id": session_id,
-        "indexing_status": document.indexing_status,
+        "indexing_status": _public_indexing_status(document.indexing_status),
+        "original_filename": document.original_filename,
         "failure_reason": document.failure_reason,
     }
 
@@ -245,6 +312,7 @@ def manual_query(
         results=[
             QueryResultItem(
                 rank=r.rank,
+                source_filename=r.source_filename,
                 section_label=r.section_label,
                 page_number=r.page_number,
                 passage_text=r.passage_text,
