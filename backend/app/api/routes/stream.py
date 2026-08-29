@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session as DBSession
 
 from app.core.security import decode_session_jwt
 from app.db.base import get_db
+from app.models.rubric import MIN_RUBRIC_CRITERIA
 from app.services import nlp_scoring_engine
 from app.services.asr_integration_service import ASRStreamingSession
 from app.services.scoring_websocket_emitter import scoring_websocket_emitter
@@ -82,15 +83,17 @@ async def audio_stream(websocket: WebSocket, db: DBSession = Depends(get_db)):
 
     if rubric_config is None and session_id != "unknown":
         session = session_repo.find_by_id(session_id)
-        if session and session.rubric_id:
-            rubric_config = session_repo.get_rubric_config(session.rubric_id)
+        if session:
+            rubric_config = session_repo.resolve_rubric_config(session.rubric_id)
 
     criteria = _criteria_from_rubric_config(rubric_config)
-    if len(criteria) < 4:
+    if rubric_config is None or len(criteria) < MIN_RUBRIC_CRITERIA:
         await websocket.send_json(
             {
                 "type": "rubric_error",
-                "message": "Attached rubric must include at least four usable criteria.",
+                "message": (
+                    f"Attached rubric must include at least {MIN_RUBRIC_CRITERIA} usable criteria."
+                ),
             }
         )
         await websocket.close(code=1008, reason="Invalid rubric configuration")

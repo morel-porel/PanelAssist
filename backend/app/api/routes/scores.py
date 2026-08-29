@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session as DBSession
 
 from app.db.base import get_db
-from app.models.rubric import DEFAULT_RUBRIC_TEMPLATE, MIN_RUBRIC_CRITERIA
+from app.models.rubric import MIN_RUBRIC_CRITERIA
 from app.schemas.scores import ScoreSubmitRequest, ScoreSubmitResponse
 from app.services.score_audit_logger import ScoreAuditLogger
 from app.services.score_consolidation import ScoreConsolidationEngine
@@ -31,9 +31,12 @@ def submit_scores(payload: ScoreSubmitRequest, db: DBSession = Depends(get_db)):
             detail="Session not found",
         )
 
-    rubric_config = session_repo.get_attached_rubric_config(payload.session_id)
+    rubric_config = session_repo.resolve_rubric_config(session.rubric_id)
     if rubric_config is None:
-        rubric_config = DEFAULT_RUBRIC_TEMPLATE
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Attached rubric could not be loaded",
+        )
 
     required_criteria = {
         criterion["criterion_name"]

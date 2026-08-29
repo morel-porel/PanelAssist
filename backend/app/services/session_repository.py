@@ -4,6 +4,7 @@ from app.models.session import Session, SessionPanelist
 from app.models.student import Student
 from app.models.rubric import (
     DEFAULT_RUBRIC_CRITERIA,
+    DEFAULT_RUBRIC_TEMPLATE,
     MIN_RUBRIC_CRITERIA,
     Rubric,
 )
@@ -41,6 +42,11 @@ class SessionRepository:
         if not rubric:
             return None
         return self._rubric_to_config(rubric)
+
+    def resolve_rubric_config(self, rubric_id: str | None) -> dict | None:
+        if rubric_id is None:
+            return DEFAULT_RUBRIC_TEMPLATE
+        return self.get_rubric_config(rubric_id)
 
     def get_attached_rubric_config(self, session_id: str) -> dict | None:
         session = self.find_by_id(session_id)
@@ -113,6 +119,7 @@ class SessionRepository:
             "rubric_id": rubric.rubric_id,
             "name": rubric.name,
             "is_template": bool(rubric.is_template),
+            # Rubric model has no persisted criteria yet; all rubrics use the fixed default set.
             "criteria": [dict(criterion) for criterion in DEFAULT_RUBRIC_CRITERIA],
         }
 
