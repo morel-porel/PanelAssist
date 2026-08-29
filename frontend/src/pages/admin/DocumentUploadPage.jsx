@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import api from '../../api/axios'
 import useSessionStore from '../../store/sessionStore'
 
@@ -205,6 +205,17 @@ export default function DocumentUploadPage() {
                 Upload & Index
               </button>
             </div>
+
+            {status === 'ready' && querySessionId ? (
+                <div className="mt-5">
+                  <Link
+                      className="rounded-full bg-[#2E7D5E] px-5 py-2 text-sm font-semibold text-white hover:bg-[#245f48]"
+                      to={`/admin/session/${sessionId}/readiness`}
+                  >
+                    Return to readiness checklist
+                  </Link>
+                </div>
+            ) : null}
           </section>
         </div>
       </div>
