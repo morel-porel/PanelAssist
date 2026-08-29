@@ -40,3 +40,15 @@ def create_session_jwt(session_id: str, panelist_id: str, rubric_config: dict | 
 
 def decode_session_jwt(token: str) -> dict:
     return jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+
+    
+def create_admin_jwt(user_id: str, name: str) -> str:
+    expire = datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    payload = {
+        "sub": user_id,
+        "user_id": user_id,
+        "name": name,
+        "role": "session_admin",
+        "exp": expire,
+    }
+    return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)

@@ -48,3 +48,49 @@ class SessionRepository:
             .first()
         )
         return record.panelist_id if record else None
+
+    def create_session(
+        self,
+        title: str,
+        session_code: str,
+        password_hash: str,
+        defense_date,
+        defense_time,
+        rubric_id: str | None,
+        created_by: str,
+        panelist_ids: list[str],
+        student_names: list[str],
+    ) -> Session:
+        new_session = Session(
+            title=title,
+            session_code=session_code,
+            password_hash=password_hash,
+            defense_date=defense_date,
+            defense_time=defense_time,
+            rubric_id=rubric_id,
+            created_by=created_by,
+            status="Pending",
+        )
+        self.db.add(new_session)
+        self.db.flush()  # get session_id before committing
+
+        for panelist_id in panelist_ids:
+            self.db.add(
+                SessionPanelist(
+                    session_id=new_session.session_id,
+                    panelist_id=panelist_id,
+                )
+            )
+
+        for index, name in enumerate(student_names, start=1):
+            self.db.add(
+                Student(
+                    session_id=new_session.session_id,
+                    name=name,
+                    defense_order=index,
+                )
+            )
+
+        self.db.commit()
+        self.db.refresh(new_session)
+        return new_session

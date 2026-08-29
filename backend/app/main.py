@@ -6,6 +6,7 @@ from app.api.routes import scores # ADD from Task 4.1
 from app.api.routes import documents
 from app.api.routes import consolidation_ws
 from app.api.routes import sessions
+from app.api.routes import admin
 
 app = FastAPI(title="PanelAssist API", version="1.0.0")
 
@@ -31,3 +32,5 @@ def root():
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+app.include_router(admin.router)

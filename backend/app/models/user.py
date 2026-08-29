@@ -13,4 +13,5 @@ class User(Base):
         Enum("panelist", "session_admin", "teacher", name="user_role_enum"),
         nullable=False,
     )
+    password_hash = Column(String(255), nullable=True)
     created_at = Column(TIMESTAMP, server_default=func.now(), nullable=False)
