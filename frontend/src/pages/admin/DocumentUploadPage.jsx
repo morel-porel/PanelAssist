@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import api from '../../api/axios'
 import useSessionStore from '../../store/sessionStore'
 
@@ -14,8 +15,10 @@ function getErrorMessage(error, fallback) {
 
 export default function DocumentUploadPage() {
   const storeSessionId = useSessionStore((state) => state.sessionId)
+  const [searchParams] = useSearchParams()
+  const querySessionId = searchParams.get('session_id')
 
-  const [sessionId, setSessionId] = useState(storeSessionId ?? '')
+  const [sessionId, setSessionId] = useState(querySessionId ?? storeSessionId ?? '')
   const [selectedFile, setSelectedFile] = useState(null)
   const [status, setStatus] = useState('idle')
   const [errorMessage, setErrorMessage] = useState('')
