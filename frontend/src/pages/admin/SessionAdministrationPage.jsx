@@ -519,7 +519,16 @@ export default function SessionAdministrationPage() {
                   placeholder="Student name"
                 />
 
-                <div className="flex justify-end">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  {normalizeList(panelistIds).length === 0 || normalizeList(studentNames).length === 0 ? (
+                    <p className="text-xs font-semibold text-amber-600">
+                      {normalizeList(panelistIds).length === 0 && normalizeList(studentNames).length === 0
+                        ? 'No panelists or students added yet - session will be created without them.'
+                        : normalizeList(panelistIds).length === 0
+                          ? 'No panelists added yet - session will be created without them.'
+                          : 'No students added yet - session will be created without them.'}
+                    </p>
+                  ) : null}
                   <button
                     className={[
                       'rounded-full px-5 py-2 text-sm font-semibold text-white',
@@ -549,9 +558,16 @@ export default function SessionAdministrationPage() {
                 <div className="mt-4 flex flex-wrap gap-3">
                   <Link
                     className="rounded-full px-5 py-2 text-sm font-semibold text-white bg-[#2E7D5E] hover:bg-[#245f48]"
-                    to="/admin/upload"
+                    to={`/admin/upload?session_id=${createdSession.session_id}`}
                   >
                     Upload document
+                  </Link>
+                  <Link
+                    className="rounded-full px-5 py-2 text-sm font-semibold text-white bg-[#2E7D5E] hover:bg-[#245f48]"
+                    state={{ session: createdSession }}
+                    to={`/admin/session/${createdSession.session_id}/readiness`}
+                  >
+                    Continue to readiness
                   </Link>
                   <button
                     className="rounded-full px-5 py-2 text-sm font-semibold text-white bg-[#2E7D5E] hover:bg-[#245f48]"

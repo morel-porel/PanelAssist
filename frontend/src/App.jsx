@@ -3,6 +3,7 @@ import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import SessionLoginForm from './pages/auth/SessionLoginForm'
 import DocumentUploadPage from './pages/admin/DocumentUploadPage'
 import SessionAdministrationPage from './pages/admin/SessionAdministrationPage'
+import SessionReadinessPage from './pages/admin/SessionReadinessPage'
 import ConsolidationPage from './pages/consolidation/ConsolidationPage'
 import SessionDashboard from './pages/session/SessionDashboard'
 import useSessionStore from './store/sessionStore'
@@ -24,6 +25,7 @@ function App() {
         <Route path="/consolidation/:sessionId" element={<ConsolidationPage />} />
         <Route path="/admin/upload" element={<DocumentUploadPage />} />
         <Route path="/admin" element={<SessionAdministrationPage />} />
+        <Route path="/admin/session/:sessionId/readiness" element={<SessionReadinessPage />} />
       </Routes>
     </BrowserRouter>
   )
