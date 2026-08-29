@@ -20,7 +20,7 @@ class SessionCreateRequest(BaseModel):
     defense_date: date
     defense_time: time | None = None
     session_code: str
-    password: str
+    password: str  # session join password for panelists, not the admin's password
     rubric_id: str | None = None
     panelist_ids: list[str] = []
     student_names: list[str] = []

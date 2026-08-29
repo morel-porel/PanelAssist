@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session as DBSession
 
 from app.db.base import get_db
@@ -38,6 +38,12 @@ def create_session(
     db: DBSession = Depends(get_db),
 ):
     repo = SessionRepository(db)
+
+    if repo.find_by_code(payload.session_code):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Session code already in use",
+        )
 
     new_session = repo.create_session(
         title=payload.title,

@@ -88,13 +88,13 @@ with engine.connect() as conn:
             INSERT INTO users (user_id, name, role, password_hash)
             VALUES
               (:admin_id,     'System Admin',    'session_admin', :admin_pw),
-              (:panelist1_id, 'Demo Panelist 1', 'panelist', 'NULL'),
-              (:panelist2_id, 'Demo Panelist 2', 'panelist', 'NULL')
+              (:panelist1_id, 'Demo Panelist 1', 'panelist', NULL),
+              (:panelist2_id, 'Demo Panelist 2', 'panelist', NULL)
         """), {
             "admin_id":     ADMIN_ID,
             "panelist1_id": PANELIST_1_ID,
             "panelist2_id": PANELIST_2_ID,
-            "admin_pw": PASSWORD_HASH, # added for admin
+            "admin_pw": PASSWORD_HASH,
         })
 
         # ── 3. Rubric ────────────────────────────────────────────────────────
