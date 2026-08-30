@@ -279,17 +279,52 @@ def _latest_suggestions(
 def _latest_audits(
     db: DBSession,
     session_id: str,
-) -> dict[tuple[str, str], ScoreAuditLog]:
+) -> dict[tuple[str, str, str], ScoreAuditLog]:
     audits = (
         db.query(ScoreAuditLog)
         .filter(ScoreAuditLog.session_id == session_id)
         .order_by(ScoreAuditLog.logged_at.asc())
         .all()
     )
-    return {
-        (audit.student_id, audit.panelist_id): audit
-        for audit in audits
-    }
+    latest_by_criterion: dict[tuple[str, str, str], ScoreAuditLog] = {}
+
+    for audit in audits:
+        criteria = _audit_criteria(audit)
+        if not criteria:
+            continue
+
+        for criterion_name in criteria:
+            latest_by_criterion[(str(audit.student_id), str(audit.panelist_id), str(criterion_name))] = audit
+
+    return latest_by_criterion
+
+
+def _audit_criteria(audit: ScoreAuditLog) -> list[str]:
+    payload = _parse_audit_payload(audit.payload_json)
+    criteria: list[str] = []
+    seen: set[str] = set()
+
+    def add_criterion(value):
+        if value is None:
+            return
+        criterion_name = str(value)
+        if criterion_name and criterion_name not in seen:
+            seen.add(criterion_name)
+            criteria.append(criterion_name)
+
+    if isinstance(payload, dict):
+        add_criterion(payload.get("criterion"))
+        add_criterion(payload.get("criterion_name"))
+        return criteria
+
+    if isinstance(payload, list):
+        for item in payload:
+            if not isinstance(item, dict):
+                continue
+            add_criterion(item.get("criterion"))
+            add_criterion(item.get("criterion_name"))
+
+    return criteria
 
 
 def _criteria_for_student(
@@ -341,14 +376,14 @@ def _panelist_score_projection(
     panelist: dict,
     panelist_score_map: dict[tuple[str, str, str], PanelistScore],
     score_map: dict[tuple[str, str, str], ConsolidatedScore],
-    audit_map: dict[tuple[str, str], ScoreAuditLog],
+    audit_map: dict[tuple[str, str, str], ScoreAuditLog],
     student_id: str,
 ) -> ReportPanelistScore:
     panelist_id = panelist["panelist_id"]
     key = (student_id, panelist_id, criterion_name)
     consolidated_score = score_map.get(key)
     panelist_score = panelist_score_map.get(key)
-    audit = audit_map.get((student_id, panelist_id))
+    audit = audit_map.get((student_id, panelist_id, criterion_name))
 
     return ReportPanelistScore(
         panelist_id=panelist_id,
