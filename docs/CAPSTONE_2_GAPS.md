@@ -102,7 +102,7 @@ The SRS names requirements that are not confirmed by the current MVP inventory a
 
 - AES-256 encryption of stored documents and documented key handling.
 - Session-scoped authorization for every document, transcript, retrieval, score, and export endpoint.
-- Session-token invalidation and loss of access on session closure.
+- Session-token invalidation and loss of access on session closure. **Confirmed as of Task 7 (readiness gate/session state controls, PR `feature/task-7-readiness-session-controls`):** `POST /api/sessions/{id}/close` transitions status to `Closed` but does not revoke or blacklist previously issued panelist/admin JWTs, which remain valid until natural expiry. Requires a token revocation mechanism (e.g. denylist keyed by session_id/jti, or short-lived tokens re-validated against live session status) before this requirement can be marked complete.
 - Measured ASR latency, retrieval latency, score-persistence time, interruption warnings, refresh recovery, and summary generation time.
 - A tested concurrency/deployment plan rather than an unmeasured claim of 10 simultaneous audio-streaming panelists.
 
