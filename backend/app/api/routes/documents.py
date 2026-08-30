@@ -25,9 +25,14 @@ from fastapi import (
 )
 from sqlalchemy.orm import Session as DBSession
 
-from app.api.deps import document_access_gate, document_access_gate_query
+from app.api.deps import (
+    authorize_session_access,
+    document_access_gate,
+    document_access_gate_query,
+)
 from app.db.base import SessionLocal, get_db
 from app.models.document import StudentDocument
+from app.models.student import Student
 from app.services.document_indexing import (
     INDEX_STATUS_FAILED,
     INDEX_STATUS_PENDING,
@@ -243,26 +248,25 @@ def manual_query(
     db: DBSession = Depends(get_db),
 ) -> ManualQueryResponse:
 
-    # 1. Validate JWT manually
-    if credentials is None or credentials.scheme.lower() != "bearer":
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Missing bearer token",
-        )
-    try:
-        from app.core.security import decode_session_jwt
-        token_payload = decode_session_jwt(credentials.credentials)
-    except Exception:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid bearer token",
-        )
-
-    token_session_id = token_payload.get("session_id")
-    if token_session_id and token_session_id != payload.session_id:
+    access = authorize_session_access(
+        session_id=payload.session_id,
+        credentials=credentials,
+        db=db,
+    )
+    if access["role"] != "panelist":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Token does not grant access to this session",
+            detail="Panelist access required",
+        )
+
+    student = db.query(Student).filter(
+        Student.student_id == payload.student_id,
+        Student.session_id == payload.session_id,
+    ).first()
+    if not student:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Student does not belong to this session",
         )
 
     # Validate that an indexed document exists for this session
@@ -299,7 +303,7 @@ def manual_query(
     # Write to retrieval_log
     log_entry = RetrievalLog(
         session_id=payload.session_id,
-        student_id=None,
+        student_id=payload.student_id,
         query_text=payload.query_text,
         trigger_type="manual",
         results_count=len(results),

@@ -6,12 +6,13 @@ import SubmissionCountBadge from './SubmissionCountBadge'
 const MAX_RECONNECT_ATTEMPTS = 3
 const RECONNECT_DELAYS_MS = [1000, 2000, 4000]
 
-function createConsolidationSocketUrl(sessionId) {
+function createConsolidationSocketUrl(sessionId, token) {
   const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000'
   const normalizedUrl = new URL(apiUrl)
   const scheme = normalizedUrl.protocol === 'https:' ? 'wss' : 'ws'
 
-  return `${scheme}://${normalizedUrl.host}/ws/consolidation/${encodeURIComponent(sessionId)}`
+  const params = new URLSearchParams({ token })
+  return `${scheme}://${normalizedUrl.host}/ws/consolidation/${encodeURIComponent(sessionId)}?${params}`
 }
 
 function isValidScoreUpdatePayload(payload) {
@@ -177,7 +178,9 @@ function ScoreConsolidationDashboard({ sessionId, students = [] }) {
   }, [sessionId])
 
   useEffect(() => {
-    if (!sessionId) {
+    const token = sessionStorage.getItem('jwt_token') ?? sessionStorage.getItem('jwt')
+
+    if (!sessionId || !token) {
       return undefined
     }
 
@@ -190,7 +193,7 @@ function ScoreConsolidationDashboard({ sessionId, students = [] }) {
 
       setWsStatus('connecting')
 
-      const socket = new WebSocket(createConsolidationSocketUrl(sessionId))
+      const socket = new WebSocket(createConsolidationSocketUrl(sessionId, token))
       wsRef.current = socket
 
       socket.addEventListener('open', () => {

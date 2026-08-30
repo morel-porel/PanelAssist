@@ -14,6 +14,9 @@ class TranscriptRepository:
         text: str,
         sequence_number: int,
     ) -> TranscriptSegment:
+        if not student_id:
+            raise ValueError("student_id is required for transcript attribution")
+
         segment = TranscriptSegment(
             session_id=session_id,
             student_id=student_id,

@@ -221,13 +221,17 @@ class DocumentLifecycleTests(unittest.TestCase):
         self.db.commit()
         credentials = Mock(scheme="Bearer", credentials="token")
 
+        from app.models.student import Student
+        self.db.add(Student(student_id="student-1", session_id="session-1", name="Student", defense_order=1))
+        self.db.commit()
+
         with patch(
-            "app.core.security.decode_session_jwt",
-            return_value={"session_id": "session-1"},
+            "app.api.routes.documents.authorize_session_access",
+            return_value={"role": "panelist", "user_id": "panelist-1"},
         ):
             with self.assertRaisesRegex(HTTPException, "No indexed document found") as error:
                 manual_query(
-                    payload=ManualQueryRequest(session_id="session-1", query_text="test"),
+                    payload=ManualQueryRequest(session_id="session-1", student_id="student-1", query_text="test"),
                     credentials=credentials,
                     db=self.db,
                 )

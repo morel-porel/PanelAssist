@@ -4,10 +4,13 @@ from datetime import datetime, timezone
 
 import anyio
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session as DBSession
 
 from app.db.base import get_db
+from app.api.deps import authorize_session_access, bearer_scheme
 from app.models.rubric import MIN_RUBRIC_CRITERIA
+from app.models.student import Student
 from app.schemas.scores import ScoreSubmitRequest, ScoreSubmitResponse
 from app.services.score_audit_logger import ScoreAuditLogger
 from app.services.score_consolidation import ScoreConsolidationEngine
@@ -20,7 +23,11 @@ router = APIRouter(prefix="/api/scores", tags=["scores"])
 
 
 @router.post("/submit", response_model=ScoreSubmitResponse)
-def submit_scores(payload: ScoreSubmitRequest, db: DBSession = Depends(get_db)):
+def submit_scores(
+    payload: ScoreSubmitRequest,
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    db: DBSession = Depends(get_db),
+):
 
     # 1. Server-side validation - the attached rubric's first 4 criteria must have values.
     session_repo = SessionRepository(db)
@@ -29,6 +36,32 @@ def submit_scores(payload: ScoreSubmitRequest, db: DBSession = Depends(get_db)):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Session not found",
+        )
+
+    access = authorize_session_access(
+        session_id=payload.session_id,
+        credentials=credentials,
+        db=db,
+    )
+    if access["role"] != "panelist" or access["user_id"] != payload.panelist_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Panelist identity does not match the authenticated user",
+        )
+    if session.status != "Active":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Scores can only be submitted while the session is Active",
+        )
+
+    student = db.query(Student).filter(
+        Student.student_id == payload.student_id,
+        Student.session_id == payload.session_id,
+    ).first()
+    if not student:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Student does not belong to this session",
         )
 
     rubric_config = session_repo.resolve_rubric_config(session.rubric_id)

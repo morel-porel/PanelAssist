@@ -51,8 +51,9 @@ const styles = {
   },
 }
 
-export default function DocumentVerificationPanel({ sessionId }) {
-  const [results, setResults] = useState(null)
+export default function DocumentVerificationPanel({ sessionId, studentId }) {
+  const [resultState, setResultState] = useState(null)
+  const results = resultState?.studentId === studentId ? resultState.results : null
 
   const hasResults = Array.isArray(results) && results.length > 0
   const isEmpty = Array.isArray(results) && results.length === 0
@@ -67,8 +68,12 @@ export default function DocumentVerificationPanel({ sessionId }) {
       </div>
 
       <ManualQueryInput
-        onResults={setResults}
+        key={studentId}
+        onResults={(nextResults, requestStudentId) => {
+          setResultState({ studentId: requestStudentId, results: nextResults })
+        }}
         sessionId={sessionId}
+        studentId={studentId}
       />
 
       {isEmpty ? (

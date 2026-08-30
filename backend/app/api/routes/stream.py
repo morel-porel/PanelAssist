@@ -9,6 +9,8 @@ from sqlalchemy.orm import Session as DBSession
 from app.core.security import decode_session_jwt
 from app.db.base import get_db
 from app.models.rubric import MIN_RUBRIC_CRITERIA
+from app.models.session import SessionPanelist
+from app.models.student import Student
 from app.services import nlp_scoring_engine
 from app.services.asr_integration_service import ASRStreamingSession
 from app.services.scoring_websocket_emitter import scoring_websocket_emitter
@@ -22,9 +24,10 @@ router = APIRouter(prefix="/stream", tags=["stream"])
 
 def _session_context_from_websocket(websocket: WebSocket) -> dict:
     context = {
-        "session_id": websocket.query_params.get("session_id"),
-        "panelist_id": websocket.query_params.get("panelist_id"),
+        "session_id": None,
+        "panelist_id": None,
         "rubric_config": None,
+        "authenticated": False,
     }
 
     token = websocket.query_params.get("token")
@@ -37,9 +40,22 @@ def _session_context_from_websocket(websocket: WebSocket) -> dict:
         logger.warning("Ignoring invalid session websocket token")
         return context
 
-    context["session_id"] = context["session_id"] or payload.get("session_id")
-    context["panelist_id"] = context["panelist_id"] or payload.get("panelist_id")
+    token_session_id = payload.get("session_id")
+    token_panelist_id = payload.get("panelist_id") or payload.get("sub")
+    requested_session_id = websocket.query_params.get("session_id")
+    requested_panelist_id = websocket.query_params.get("panelist_id")
+    if (
+        not token_session_id
+        or not token_panelist_id
+        or (requested_session_id and requested_session_id != token_session_id)
+        or (requested_panelist_id and requested_panelist_id != token_panelist_id)
+    ):
+        return context
+
+    context["session_id"] = token_session_id
+    context["panelist_id"] = token_panelist_id
     context["rubric_config"] = payload.get("rubric_config")
+    context["authenticated"] = True
     return context
 
 
@@ -76,15 +92,40 @@ async def audio_stream(websocket: WebSocket, db: DBSession = Depends(get_db)):
     transcript_segments: list[str] = []
 
     context = _session_context_from_websocket(websocket)
-    session_id = context["session_id"] or "unknown"
-    panelist_id = context["panelist_id"] or "unknown"
+    session_id = context["session_id"]
+    panelist_id = context["panelist_id"]
     student_id = websocket.query_params.get("student_id", None)
     rubric_config = context["rubric_config"]
 
-    if rubric_config is None and session_id != "unknown":
-        session = session_repo.find_by_id(session_id)
-        if session:
-            rubric_config = session_repo.resolve_rubric_config(session.rubric_id)
+    session = session_repo.find_by_id(session_id) if session_id else None
+    assigned = (
+        db.query(SessionPanelist).filter(
+            SessionPanelist.session_id == session_id,
+            SessionPanelist.panelist_id == panelist_id,
+        ).first()
+        if session_id and panelist_id
+        else None
+    )
+    student = (
+        db.query(Student).filter(
+            Student.student_id == student_id,
+            Student.session_id == session_id,
+        ).first()
+        if session_id and student_id
+        else None
+    )
+    if not context["authenticated"] or not session or not assigned or not student:
+        await websocket.send_json(
+            {"type": "attribution_error", "message": "Invalid session, panelist, or active student."}
+        )
+        await websocket.close(code=1008, reason="Invalid student attribution context")
+        return
+    if session.status != "Active":
+        await websocket.close(code=1008, reason="Session is not Active")
+        return
+
+    if rubric_config is None:
+        rubric_config = session_repo.resolve_rubric_config(session.rubric_id)
 
     criteria = _criteria_from_rubric_config(rubric_config)
     if rubric_config is None or len(criteria) < MIN_RUBRIC_CRITERIA:
@@ -158,6 +199,7 @@ async def audio_stream(websocket: WebSocket, db: DBSession = Depends(get_db)):
                 await websocket.send_json(
                     {
                         "type": "transcript_segment",
+                        "student_id": student_id,
                         "text": text,
                         "sequence_number": sequence_number,
                     }
@@ -170,12 +212,20 @@ async def audio_stream(websocket: WebSocket, db: DBSession = Depends(get_db)):
 
 
 @router.websocket("/scoring")
-async def scoring_stream(websocket: WebSocket):
+async def scoring_stream(websocket: WebSocket, db: DBSession = Depends(get_db)):
     context = _session_context_from_websocket(websocket)
     session_id = context["session_id"]
     panelist_id = context["panelist_id"]
 
-    if not session_id or not panelist_id:
+    assigned = (
+        db.query(SessionPanelist).filter(
+            SessionPanelist.session_id == session_id,
+            SessionPanelist.panelist_id == panelist_id,
+        ).first()
+        if session_id and panelist_id
+        else None
+    )
+    if not context["authenticated"] or not assigned:
         await websocket.close(code=1008, reason="Missing session_id or panelist_id")
         return
 

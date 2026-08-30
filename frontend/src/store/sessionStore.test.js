@@ -1,0 +1,121 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+
+class MemoryStorage {
+  values = new Map()
+
+  getItem(key) {
+    return this.values.get(key) ?? null
+  }
+
+  setItem(key, value) {
+    this.values.set(key, String(value))
+  }
+
+  removeItem(key) {
+    this.values.delete(key)
+  }
+}
+
+globalThis.window = { sessionStorage: new MemoryStorage() }
+
+const { default: useSessionStore } = await import('./sessionStore.js')
+
+function initializeTwoStudents() {
+  useSessionStore.getState().setSessionData({
+    sessionId: 'session-1',
+    panelistId: 'panelist-1',
+    studentList: [
+      { student_id: 'student-a', name: 'Student A' },
+      { student_id: 'student-b', name: 'Student B' },
+    ],
+  })
+}
+
+test('manual selection isolates transcript, suggestions, and overrides', () => {
+  initializeTwoStudents()
+  let store = useSessionStore.getState()
+  store.appendTranscriptSegmentForStudent('student-a', { text: 'A transcript' })
+  store.mergeScoreSuggestionsForStudent('student-a', { clarity: { score: 4 } })
+  store.setOverrideScores({ clarity: 4 })
+
+  store.setCurrentStudentIndex(1)
+  store = useSessionStore.getState()
+  assert.deepEqual(store.transcriptBuffer, [])
+  assert.deepEqual(store.scoreSuggestions, {})
+  assert.deepEqual(store.overrideScores, {})
+
+  store.appendTranscriptSegmentForStudent('student-b', { text: 'B transcript' })
+  store.mergeScoreSuggestionsForStudent('student-b', { clarity: { score: 3 } })
+  store.setOverrideScores({ clarity: 3 })
+
+  store.setCurrentStudentIndex(0)
+  store = useSessionStore.getState()
+  assert.equal(store.transcriptBuffer[0].text, 'A transcript')
+  assert.equal(store.scoreSuggestions.clarity.score, 4)
+  assert.equal(store.overrideScores.clarity, 4)
+})
+
+test('late async data is routed to its originating student', () => {
+  initializeTwoStudents()
+  useSessionStore.getState().setCurrentStudentIndex(1)
+  useSessionStore.getState().appendTranscriptSegmentForStudent(
+    'student-a',
+    { text: 'Late A transcript' },
+  )
+  useSessionStore.getState().mergeScoreSuggestionsForStudent(
+    'student-a',
+    { pacing: { score: 5 } },
+  )
+
+  let store = useSessionStore.getState()
+  assert.deepEqual(store.transcriptBuffer, [])
+  assert.deepEqual(store.scoreSuggestions, {})
+
+  store.setCurrentStudentIndex(0)
+  store = useSessionStore.getState()
+  assert.equal(store.transcriptBuffer[0].text, 'Late A transcript')
+  assert.equal(store.scoreSuggestions.pacing.score, 5)
+})
+
+test('refresh restores the selected student and its partition', () => {
+  initializeTwoStudents()
+  useSessionStore.getState().setCurrentStudentIndex(1)
+  useSessionStore.getState().setOverrideScores({ coherence: 3 })
+
+  useSessionStore.setState({
+    currentStudentIndex: 0,
+    overrideScores: {},
+    overrideScoresByStudent: {},
+  })
+  useSessionStore.getState().restoreFromStorage()
+
+  const restored = useSessionStore.getState()
+  assert.equal(restored.currentStudentIndex, 1)
+  assert.equal(restored.overrideScores.coherence, 3)
+})
+
+test('manual scoring remains available without transcript or retrieval data', () => {
+  initializeTwoStudents()
+  const store = useSessionStore.getState()
+  assert.deepEqual(store.transcriptBuffer, [])
+  assert.deepEqual(store.scoreSuggestions, {})
+
+  store.setOverrideScores({ clarity: 4, pacing: 4 })
+  assert.deepEqual(useSessionStore.getState().overrideScores, {
+    clarity: 4,
+    pacing: 4,
+  })
+})
+
+test('invalid student attribution is ignored instead of using an index key', () => {
+  initializeTwoStudents()
+  useSessionStore.getState().appendTranscriptSegmentForStudent(
+    'missing-student',
+    { text: 'Must not be stored' },
+  )
+
+  const store = useSessionStore.getState()
+  assert.deepEqual(store.transcriptBuffersByStudent, {})
+  assert.deepEqual(store.transcriptBuffer, [])
+})

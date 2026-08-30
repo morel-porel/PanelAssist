@@ -92,6 +92,7 @@ function normalizeTranscriptEvent(eventData) {
 
     return {
       id: parsedEvent.sequence_number ?? `${Date.now()}-${Math.random()}`,
+      studentId: parsedEvent.student_id ?? parsedEvent.studentId ?? null,
       text: parsedEvent.text ?? '',
     }
   } catch {
@@ -173,8 +174,8 @@ function SessionDashboard() {
   const scoreSuggestions    = useSessionStore((s) => s.scoreSuggestions)
   const overrideScores      = useSessionStore((s) => s.overrideScores)
   const submittedScores     = useSessionStore((s) => s.submittedScores)
-  const appendTranscriptSegment = useSessionStore((s) => s.appendTranscriptSegment)
-  const mergeScoreSuggestions   = useSessionStore((s) => s.mergeScoreSuggestions)
+  const appendTranscriptSegmentForStudent = useSessionStore((s) => s.appendTranscriptSegmentForStudent)
+  const mergeScoreSuggestionsForStudent   = useSessionStore((s) => s.mergeScoreSuggestionsForStudent)
   const setOverrideScores       = useSessionStore((s) => s.setOverrideScores)
   const sessionStatus           = useSessionStore((s) => s.sessionStatus)
   const setSessionStatus        = useSessionStore((s) => s.setSessionStatus)
@@ -252,11 +253,11 @@ function SessionDashboard() {
     const onTranscriptSegment = (event) => {
       const segment = normalizeTranscriptEvent(event.detail?.data)
 
-      if (!segment?.text?.trim()) {
+      if (!segment?.studentId || !segment?.text?.trim()) {
         return
       }
 
-      appendTranscriptSegment(segment)
+      appendTranscriptSegmentForStudent(segment.studentId, segment)
     }
 
     window.addEventListener('transcript-segment-received', onTranscriptSegment)
@@ -264,7 +265,7 @@ function SessionDashboard() {
     return () => {
       window.removeEventListener('transcript-segment-received', onTranscriptSegment)
     }
-  }, [appendTranscriptSegment])
+  }, [appendTranscriptSegmentForStudent])
 
   // ------------------------------------------------------------------
   // Audio capture lifecycle — restart when student changes
@@ -333,11 +334,7 @@ function SessionDashboard() {
       }
 
       const payloadStudentId = payload.student_id ?? payload.studentId
-      if (
-        payloadStudentId &&
-        currentStudentId &&
-        String(payloadStudentId) !== String(currentStudentId)
-      ) {
+      if (!payloadStudentId) {
         return
       }
 
@@ -346,7 +343,10 @@ function SessionDashboard() {
         return
       }
 
-      mergeScoreSuggestions(mapSuggestionsByCriterion(suggestions))
+      mergeScoreSuggestionsForStudent(
+        payloadStudentId,
+        mapSuggestionsByCriterion(suggestions),
+      )
     })
 
     websocket.addEventListener('error', (event) => {
@@ -366,7 +366,7 @@ function SessionDashboard() {
       setScoringSocketLive(false)
       websocket.close(1000, 'Session dashboard unmounted')
     }
-  }, [currentStudentId, isActive, mergeScoreSuggestions, panelistId, sessionId])
+  }, [isActive, mergeScoreSuggestionsForStudent, panelistId, sessionId])
 
   // ------------------------------------------------------------------
   // Handlers
@@ -501,6 +501,12 @@ function SessionDashboard() {
         </div>
       )}
 
+      {isActive && !currentStudentId && (
+        <div className="m-6 rounded-xl border border-amber-200 bg-amber-50 p-6 text-center text-sm font-medium text-amber-800">
+          Select an active student to continue.
+        </div>
+      )}
+
       {/* Microphone warning banner */}
       {micPermissionDenied && (
         <div className="mx-6 mt-4">
@@ -509,7 +515,7 @@ function SessionDashboard() {
       )}
 
       {/* Main content area */}
-      {isActive && <main
+      {isActive && currentStudentId && <main
         className="flex min-h-0 flex-1"
         data-panelist-id={panelistId ?? ''}
         data-session-id={sessionId ?? ''}
@@ -577,6 +583,7 @@ function SessionDashboard() {
             >
               <DocumentVerificationPanel
                 sessionId={sessionId}
+                studentId={currentStudentId}
               />
             </div>
           </div>
@@ -584,11 +591,12 @@ function SessionDashboard() {
       </main>}
 
       {/* Bottom bar — replaces ScoreSubmitBarStub */}
-      {isActive && <ScoreSubmitBar
+      {isActive && currentStudentId && <ScoreSubmitBar
         criteria={criteria}
         isSubmitted={currentStudentSubmitted}
         overrideScores={overrideScores}
         studentName={currentStudentName}
+        studentId={currentStudentId}
         onSubmitAttempt={handleSubmitAttempt}
         onSuccess={handleSubmitSuccess}
       />}

@@ -4,6 +4,7 @@ from pydantic import BaseModel
 
 class ManualQueryRequest(BaseModel):
     session_id: str
+    student_id: str
     query_text: str
 
 

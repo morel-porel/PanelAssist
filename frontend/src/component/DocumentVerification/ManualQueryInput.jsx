@@ -81,10 +81,11 @@ function getDocumentQueryErrorMessage(status) {
   return GENERIC_ERROR_MESSAGE
 }
 
-async function postDocumentQuery({ queryText, sessionId }) {
+async function postDocumentQuery({ queryText, sessionId, studentId }) {
   try {
     const response = await api.post('/api/documents/query', {
       session_id: sessionId,
+      student_id: studentId,
       query_text: queryText,
     })
     const data = response.data
@@ -92,8 +93,6 @@ async function postDocumentQuery({ queryText, sessionId }) {
     if (!Array.isArray(data.results)) {
       throw new Error(GENERIC_ERROR_MESSAGE)
     }
-
-    console.log('[Tx2.3] latency:', data.retrieval_latency_ms, 'ms')
 
     return data.results
   } catch (error) {
@@ -107,13 +106,13 @@ async function postDocumentQuery({ queryText, sessionId }) {
   }
 }
 
-export default function ManualQueryInput({ sessionId, onResults }) {
+export default function ManualQueryInput({ sessionId, studentId, onResults }) {
   const [queryText, setQueryText] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
 
   const submitQuery = useCallback(async () => {
-    if (isLoading) {
+    if (isLoading || !studentId) {
       return
     }
 
@@ -121,18 +120,20 @@ export default function ManualQueryInput({ sessionId, onResults }) {
     setErrorMessage('')
 
     try {
+      const requestStudentId = studentId
       const results = await postDocumentQuery({
         queryText: queryText.trim(),
         sessionId,
+        studentId: requestStudentId,
       })
 
-      onResults(results)
+      onResults(results, requestStudentId)
     } catch (error) {
       setErrorMessage(error.message || GENERIC_ERROR_MESSAGE)
     } finally {
       setIsLoading(false)
     }
-  }, [isLoading, onResults, queryText, sessionId])
+  }, [isLoading, onResults, queryText, sessionId, studentId])
 
   const handleKeyDown = useCallback(
     (event) => {
@@ -144,10 +145,11 @@ export default function ManualQueryInput({ sessionId, onResults }) {
     [submitQuery],
   )
 
-  const buttonStyle = isLoading
+  const isDisabled = isLoading || !studentId
+  const buttonStyle = isDisabled
     ? { ...styles.button, ...styles.disabledButton }
     : styles.button
-  const inputStyle = isLoading
+  const inputStyle = isDisabled
     ? { ...styles.input, ...styles.disabledInput }
     : styles.input
 
@@ -159,7 +161,7 @@ export default function ManualQueryInput({ sessionId, onResults }) {
       <div style={styles.row}>
         <input
           aria-label="Document verification search"
-          disabled={isLoading}
+          disabled={isDisabled}
           onChange={(event) => setQueryText(event.target.value)}
           onKeyDown={handleKeyDown}
           placeholder="e.g. accuracy, baseline model, dataset..."
@@ -168,7 +170,7 @@ export default function ManualQueryInput({ sessionId, onResults }) {
           value={queryText}
         />
         <button
-          disabled={isLoading}
+          disabled={isDisabled}
           onClick={submitQuery}
           style={buttonStyle}
           type="button"
