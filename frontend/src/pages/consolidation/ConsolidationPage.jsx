@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import ScoreConsolidationDashboard from '../../component/Consolidation/ScoreConsolidationDashboard'
 import useSessionStore from '../../store/sessionStore'
 
@@ -31,10 +31,24 @@ function ConsolidationPage() {
   )
 
   return (
-    <ScoreConsolidationDashboard
-      sessionId={sessionId}
-      students={students}
-    />
+    <div className="min-h-screen bg-[#F0EFEA] text-[#245f48]">
+      {sessionId ? (
+        <div className="border-b border-[#D5D3CC] bg-white px-6 py-3">
+          <div className="flex justify-end">
+            <Link
+              className="rounded-full bg-[#2E7D5E] px-5 py-2 text-sm font-semibold text-white hover:bg-[#245f48]"
+              to={`/consolidation/${sessionId}/report`}
+            >
+              View report
+            </Link>
+          </div>
+        </div>
+      ) : null}
+      <ScoreConsolidationDashboard
+        sessionId={sessionId}
+        students={students}
+      />
+    </div>
   )
 }
 
