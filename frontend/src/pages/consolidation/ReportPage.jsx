@@ -73,11 +73,27 @@ function getSuggestionScore(criterion, panelistScore) {
 function ScoreCell({ criterion, panelist }) {
   const panelistScore = getPanelistScore(criterion, panelist.panelist_id)
   const isSubmitted = panelistScore?.submission_state === 'Submitted'
+  const isPending = panelistScore?.submission_state === 'Pending'
   const hasFinalScore =
     panelistScore?.final_score !== null && panelistScore?.final_score !== undefined
   const suggestionScore = getSuggestionScore(criterion, panelistScore)
 
-  if (!isSubmitted || !hasFinalScore) {
+  if (isPending || !isSubmitted) {
+    return (
+      <div className="flex flex-col items-center gap-1">
+        <span className="inline-flex items-center rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-amber-700">
+          Pending
+        </span>
+        {panelistScore?.audit ? (
+          <span className="text-[10px] text-[#245f48]/70">
+            {panelistScore.audit.action}
+          </span>
+        ) : null}
+      </div>
+    )
+  }
+
+  if (!hasFinalScore) {
     return <span className="text-base text-[#245f48]/40">—</span>
   }
 
@@ -95,6 +111,12 @@ function ScoreCell({ criterion, panelist }) {
         <span className="mt-0.5 text-xs text-[#245f48]/60">
           Suggested: {suggestionScore}
         </span>
+      ) : null}
+      {panelistScore.audit ? (
+        <div className="mt-1 text-left text-[10px] text-[#245f48]/70">
+          <div className="font-semibold">{panelistScore.audit.action}</div>
+          <div>{new Date(panelistScore.audit.logged_at).toLocaleString()}</div>
+        </div>
       ) : null}
     </div>
   )
@@ -155,6 +177,29 @@ function StudentReportSection({ panelists, student }) {
             ))}
           </tbody>
         </table>
+      </div>
+
+      <div className="mt-5 rounded-md border border-[#D5D3CC] bg-[#F8F7F3] p-3 print:border-[#D5D3CC] print:bg-white">
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-[#2E7D5E] print:text-black">
+          Audit trail
+        </h3>
+        {criteria.some((criterion) =>
+          (criterion.panelist_scores ?? []).some((score) => score?.audit),
+        ) ? (
+          <ul className="mt-3 space-y-2 text-xs text-[#245f48]/75 print:text-black">
+            {criteria.flatMap((criterion) =>
+              (criterion.panelist_scores ?? [])
+                .filter((score) => score?.audit)
+                .map((score) => (
+                  <li key={`${criterion.criterion_id}-${score.panelist_id}`}>
+                    <span className="font-semibold">{criterion.criterion_name}</span> — {score.panelist_name}: {score.audit.action} ({new Date(score.audit.logged_at).toLocaleString()})
+                  </li>
+                )),
+            )}
+          </ul>
+        ) : (
+          <p className="mt-3 text-xs text-[#245f48]/60 print:text-black">No audit entries available.</p>
+        )}
       </div>
     </section>
   )
