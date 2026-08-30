@@ -1,0 +1,362 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import api from '../../api/axios'
+
+function getErrorMessage(error, fallback) {
+  const data = error?.response?.data
+
+  if (typeof data === 'string') return data
+
+  const detail = data?.detail
+  if (typeof detail === 'string') return detail
+
+  return detail?.message ?? data?.message ?? data?.error ?? fallback
+}
+
+function getFilenameFromDisposition(disposition) {
+  if (!disposition) return 'report.csv'
+
+  const encodedMatch = disposition.match(/filename\*=UTF-8''([^;]+)/i)
+  if (encodedMatch?.[1]) {
+    return decodeURIComponent(encodedMatch[1].replace(/"/g, ''))
+  }
+
+  const filenameMatch = disposition.match(/filename="?([^"]+)"?/i)
+  return filenameMatch?.[1] ?? 'report.csv'
+}
+
+function formatSessionDateTime(session) {
+  const date = session?.defense_date ?? 'Unavailable'
+  const time = session?.defense_time || 'Not set'
+
+  return `${date} ${time}`
+}
+
+function StatusBadge({ state }) {
+  if (state === 'Submitted') {
+    return (
+      <span className="rounded-full bg-[#2E7D5E] px-3 py-1 text-xs font-semibold text-white">
+        Submitted
+      </span>
+    )
+  }
+
+  return (
+    <span className="rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700">
+      Pending
+    </span>
+  )
+}
+
+function getPanelistScore(criterion, panelistId) {
+  return (criterion?.panelist_scores ?? []).find(
+    (score) => String(score.panelist_id) === String(panelistId),
+  )
+}
+
+function getSuggestionScore(criterion, panelistScore) {
+  if (!Array.isArray(criterion?.suggestions) || criterion.suggestions.length === 0) {
+    return null
+  }
+
+  if (panelistScore?.suggestion_score !== null && panelistScore?.suggestion_score !== undefined) {
+    return panelistScore.suggestion_score
+  }
+
+  const suggestion = criterion.suggestions.find(
+    (item) => String(item.panelist_id) === String(panelistScore?.panelist_id),
+  )
+
+  return suggestion?.score ?? null
+}
+
+function ScoreCell({ criterion, panelist }) {
+  const panelistScore = getPanelistScore(criterion, panelist.panelist_id)
+  const isSubmitted = panelistScore?.submission_state === 'Submitted'
+  const hasFinalScore =
+    panelistScore?.final_score !== null && panelistScore?.final_score !== undefined
+  const suggestionScore = getSuggestionScore(criterion, panelistScore)
+
+  if (!isSubmitted || !hasFinalScore) {
+    return <span className="text-base text-[#245f48]/40">—</span>
+  }
+
+  return (
+    <div className="flex flex-col items-center">
+      <div>
+        <span className="inline-flex items-center rounded-full bg-[#2E7D5E] px-3 py-1 text-xs font-semibold text-white">
+          {panelistScore.final_score}
+        </span>
+        {panelistScore.override_flag === true ? (
+          <span className="ml-1 text-xs text-amber-600">↑ override</span>
+        ) : null}
+      </div>
+      {suggestionScore !== null && suggestionScore !== undefined ? (
+        <span className="mt-0.5 text-xs text-[#245f48]/60">
+          Suggested: {suggestionScore}
+        </span>
+      ) : null}
+    </div>
+  )
+}
+
+function StudentReportSection({ panelists, student }) {
+  const criteria = Array.isArray(student.criteria) ? student.criteria : []
+
+  return (
+    <section className="break-inside-avoid rounded-lg border border-[#D5D3CC] bg-white p-5 print:border-[#D5D3CC] print:bg-white">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h2 className="text-xl font-semibold text-[#245f48] print:text-black">
+            {student.name}
+          </h2>
+          <p className="mt-1 text-sm text-[#245f48]/70 print:text-black">
+            Defense order: {student.defense_order}
+          </p>
+          <p className="mt-1 text-sm text-[#245f48]/70 print:text-black">
+            {student.submission_count} / {student.total_panelists} panelists submitted
+          </p>
+        </div>
+        <StatusBadge state={student.submission_state} />
+      </div>
+
+      <div className="mt-5 overflow-x-auto print:overflow-visible">
+        <table className="w-full table-auto border-collapse text-sm print:w-full">
+          <thead>
+            <tr>
+              <th className="bg-[#F0EFEA] px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-[#2E7D5E] print:bg-white print:text-black">
+                Criterion
+              </th>
+              {panelists.map((panelist) => (
+                <th
+                  className="bg-[#F0EFEA] px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-[#2E7D5E] print:bg-white print:text-black"
+                  key={panelist.panelist_id}
+                >
+                  {panelist.name}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {criteria.map((criterion) => (
+              <tr className="border-t border-[#D5D3CC]" key={criterion.criterion_id}>
+                <th className="px-4 py-3 text-left text-sm font-semibold text-[#245f48] print:text-black">
+                  {criterion.criterion_name}
+                </th>
+                {panelists.map((panelist) => (
+                  <td
+                    className="px-4 py-3 text-center align-top"
+                    key={`${criterion.criterion_id}-${panelist.panelist_id}`}
+                  >
+                    <ScoreCell criterion={criterion} panelist={panelist} />
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  )
+}
+
+export default function ReportPage() {
+  const { sessionId } = useParams()
+  const [report, setReport] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [errorMessage, setErrorMessage] = useState('')
+  const [downloading, setDownloading] = useState(false)
+  const [downloadError, setDownloadError] = useState('')
+
+  const panelists = Array.isArray(report?.panelists) ? report.panelists : []
+  const students = useMemo(() => {
+    const reportStudents = Array.isArray(report?.students) ? report.students : []
+
+    return [...reportStudents].sort(
+      (first, second) => (first.defense_order ?? 0) - (second.defense_order ?? 0),
+    )
+  }, [report])
+
+  useEffect(() => {
+    if (!sessionId) return
+
+    let ignore = false
+
+    async function loadReport() {
+      setLoading(true)
+      setErrorMessage('')
+
+      try {
+        const response = await api.get(`/api/reports/sessions/${sessionId}/summary`)
+        if (!ignore) {
+          setReport(response.data)
+        }
+      } catch (error) {
+        if (!ignore) {
+          setErrorMessage(getErrorMessage(error, 'Could not load session report'))
+        }
+      } finally {
+        if (!ignore) {
+          setLoading(false)
+        }
+      }
+    }
+
+    loadReport()
+
+    return () => {
+      ignore = true
+    }
+  }, [sessionId])
+
+  const handleDownloadCsv = useCallback(async () => {
+    if (!sessionId || downloading) return
+
+    setDownloading(true)
+    setDownloadError('')
+
+    try {
+      const response = await api.get(`/api/reports/sessions/${sessionId}/csv`, {
+        responseType: 'blob',
+      })
+      const filename = getFilenameFromDisposition(response.headers?.['content-disposition'])
+      const url = window.URL.createObjectURL(response.data)
+      const anchor = document.createElement('a')
+
+      anchor.href = url
+      anchor.download = filename
+      document.body.appendChild(anchor)
+      anchor.click()
+      anchor.remove()
+      window.URL.revokeObjectURL(url)
+    } catch {
+      setDownloadError('Download failed — please try again')
+    } finally {
+      setDownloading(false)
+    }
+  }, [downloading, sessionId])
+
+  const session = report?.session
+
+  return (
+    <div className="min-h-screen bg-[#F0EFEA] px-6 py-8 text-[#245f48] print:bg-white print:text-black">
+      <style>
+        {`
+          @media print {
+            body {
+              background: #ffffff;
+              color: #000000;
+            }
+
+            table {
+              width: 100%;
+              page-break-inside: auto;
+            }
+
+            tr {
+              page-break-inside: avoid;
+              page-break-after: auto;
+            }
+
+            section {
+              page-break-inside: avoid;
+              break-inside: avoid;
+            }
+          }
+        `}
+      </style>
+      <div className="mx-auto flex max-w-5xl flex-col gap-6">
+        <header className="rounded-lg border border-[#D5D3CC] bg-white p-5 print:border-0 print:p-0">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-[#2E7D5E] print:text-black">
+                Report
+              </p>
+              <h1 className="mt-1 text-2xl font-semibold text-[#245f48] print:text-black">
+                Session Report
+              </h1>
+              <div className="mt-3 grid gap-1 text-sm text-[#245f48]/70 print:text-black sm:grid-cols-2">
+                <p>Title: {session?.title ?? 'Unavailable'}</p>
+                <p>Session ID: {session?.session_id ?? sessionId}</p>
+                <p>Status: {session?.status ?? 'Unavailable'}</p>
+                <p>Defense date and time: {formatSessionDateTime(session)}</p>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-3 print:hidden">
+              <Link
+                className="rounded-full bg-[#2E7D5E] px-5 py-2 text-sm font-semibold text-white hover:bg-[#245f48]"
+                to={`/consolidation/${sessionId}`}
+              >
+                Back
+              </Link>
+              <button
+                className={[
+                  'rounded-full px-5 py-2 text-sm font-semibold text-white',
+                  downloading
+                    ? 'cursor-not-allowed bg-[#2E7D5E]/55'
+                    : 'bg-[#2E7D5E] hover:bg-[#245f48]',
+                ].join(' ')}
+                disabled={downloading}
+                onClick={handleDownloadCsv}
+                type="button"
+              >
+                {downloading ? 'Downloading...' : 'Download CSV'}
+              </button>
+              <button
+                className="rounded-full bg-[#2E7D5E] px-5 py-2 text-sm font-semibold text-white hover:bg-[#245f48]"
+                onClick={() => window.print()}
+                type="button"
+              >
+                Print report
+              </button>
+            </div>
+          </div>
+
+          <p className="mt-5 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-700 print:border-[#D5D3CC] print:bg-white print:text-black">
+            Suggestions only — panelist decides final. No final grade is computed or shown.
+          </p>
+
+          {downloadError ? (
+            <p className="mt-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 print:hidden">
+              {downloadError}
+            </p>
+          ) : null}
+        </header>
+
+        {loading ? (
+          <section className="rounded-lg border border-[#D5D3CC] bg-white p-5">
+            <p className="text-sm font-semibold text-[#245f48]/70">Loading report...</p>
+          </section>
+        ) : null}
+
+        {errorMessage ? (
+          <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">
+            {errorMessage}
+          </p>
+        ) : null}
+
+        {!loading && !errorMessage && panelists.length === 0 ? (
+          <section className="rounded-lg border border-[#D5D3CC] bg-white p-5">
+            <p className="text-sm font-semibold text-[#245f48]/70">No panelists assigned</p>
+          </section>
+        ) : null}
+
+        {!loading && !errorMessage && students.length === 0 ? (
+          <section className="rounded-lg border border-[#D5D3CC] bg-white p-5">
+            <p className="text-sm font-semibold text-[#245f48]/70">No students in this session</p>
+          </section>
+        ) : null}
+
+        {!loading && !errorMessage && panelists.length > 0
+          ? students.map((student) => (
+            <StudentReportSection
+              key={student.student_id}
+              panelists={panelists}
+              student={student}
+            />
+          ))
+          : null}
+      </div>
+    </div>
+  )
+}
