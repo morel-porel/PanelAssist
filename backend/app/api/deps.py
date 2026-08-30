@@ -10,6 +10,50 @@ from app.models.session import Session, SessionPanelist
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
+def authorize_session_access(
+    *,
+    session_id: str,
+    credentials: HTTPAuthorizationCredentials | None,
+    db: DBSession,
+) -> dict:
+    """Authorize an admin owner or assigned panelist for one session."""
+    if credentials is None or credentials.scheme.lower() != "bearer":
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing bearer token")
+
+    try:
+        payload = decode_session_jwt(credentials.credentials)
+    except JWTError:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid bearer token") from None
+
+    session = db.query(Session).filter(Session.session_id == session_id).first()
+    if not session:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found")
+
+    user_id = payload.get("user_id") or payload.get("panelist_id") or payload.get("sub")
+    role = payload.get("role")
+    token_session_id = payload.get("session_id")
+
+    if role == "session_admin":
+        authorized = bool(user_id and session.created_by == user_id)
+    else:
+        authorized = bool(
+            user_id
+            and token_session_id == session_id
+            and db.query(SessionPanelist).filter(
+                SessionPanelist.session_id == session_id,
+                SessionPanelist.panelist_id == user_id,
+            ).first()
+        )
+
+    if not authorized:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You are not authorized to access this session",
+        )
+
+    return {"session": session, "user_id": user_id, "role": role or "panelist", "payload": payload}
+
+
 def _verify_document_access(
     *,
     session_id: str,
@@ -126,39 +170,8 @@ def require_session_access(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     db: DBSession = Depends(get_db),
 ) -> dict:
-    """Authorize an admin owner or an assigned panelist for a specific session."""
-    if credentials is None or credentials.scheme.lower() != "bearer":
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing bearer token")
-
-    try:
-        payload = decode_session_jwt(credentials.credentials)
-    except JWTError:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid bearer token") from None
-
-    session = db.query(Session).filter(Session.session_id == session_id).first()
-    if not session:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found")
-
-    user_id = payload.get("user_id") or payload.get("panelist_id") or payload.get("sub")
-    role = payload.get("role")
-    token_session_id = payload.get("session_id")
-
-    if role == "session_admin":
-        authorized = bool(user_id and session.created_by == user_id)
-    else:
-        authorized = bool(
-            user_id
-            and token_session_id == session_id
-            and db.query(SessionPanelist).filter(
-                SessionPanelist.session_id == session_id,
-                SessionPanelist.panelist_id == user_id,
-            ).first()
-        )
-
-    if not authorized:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="You are not authorized to access this session",
-        )
-
-    return {"session": session, "user_id": user_id, "role": role or "panelist"}
+    return authorize_session_access(
+        session_id=session_id,
+        credentials=credentials,
+        db=db,
+    )

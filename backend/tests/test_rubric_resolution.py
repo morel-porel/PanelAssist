@@ -23,6 +23,9 @@ class FakeQuery:
     def all(self):
         return [SimpleNamespace(panelist_id="panelist-1")]
 
+    def first(self):
+        return SimpleNamespace(student_id="student-1", panelist_id="panelist-1")
+
 
 class FakeDatabase:
     def query(self, *_args):
@@ -54,10 +57,11 @@ class StubSessionRepository:
             session_id="session-1",
             password_hash="unused",
             rubric_id=self.rubric_id,
+            status="Active",
         )
 
     def find_by_id(self, _session_id):
-        return SimpleNamespace(session_id="session-1", rubric_id=self.rubric_id)
+        return SimpleNamespace(session_id="session-1", rubric_id=self.rubric_id, status="Active")
 
     def get_students(self, _session_id):
         return [
@@ -148,9 +152,10 @@ class RubricEntryPointTests(unittest.TestCase):
         with (
             patch.object(stream, "SessionRepository", StubSessionRepository),
             patch.object(stream, "ASRStreamingSession", UnavailableASR),
+            patch.object(stream, "decode_session_jwt", return_value={"session_id": "session-1", "panelist_id": "panelist-1"}),
         ):
             with self.client.websocket_connect(
-                "/stream/audio?session_id=session-1&panelist_id=panelist-1"
+                "/stream/audio?session_id=session-1&panelist_id=panelist-1&student_id=student-1&token=test"
             ) as websocket:
                 self.assertEqual(websocket.receive_json()["type"], "asr_error")
 
@@ -158,8 +163,11 @@ class RubricEntryPointTests(unittest.TestCase):
         StubSessionRepository.rubric_id = "undersized-rubric"
         StubSessionRepository.rubric_config = {"criteria": DEFAULT_RUBRIC_TEMPLATE["criteria"][:3]}
         try:
-            with patch.object(stream, "SessionRepository", StubSessionRepository):
-                with self.client.websocket_connect("/stream/audio?session_id=session-1") as websocket:
+            with (
+                patch.object(stream, "SessionRepository", StubSessionRepository),
+                patch.object(stream, "decode_session_jwt", return_value={"session_id": "session-1", "panelist_id": "panelist-1"}),
+            ):
+                with self.client.websocket_connect("/stream/audio?session_id=session-1&panelist_id=panelist-1&student_id=student-1&token=test") as websocket:
                     self.assertEqual(websocket.receive_json()["type"], "rubric_error")
         finally:
             StubSessionRepository.rubric_id = None
@@ -168,6 +176,7 @@ class RubricEntryPointTests(unittest.TestCase):
     def test_score_submission_uses_default_rubric_when_unattached(self):
         with (
             patch.object(scores, "SessionRepository", StubSessionRepository),
+            patch.object(scores, "authorize_session_access", return_value={"role": "panelist", "user_id": "panelist-1"}),
             patch.object(scores.ScoreAuditLogger, "log"),
             patch.object(
                 scores.ScoreConsolidationEngine,
@@ -180,7 +189,7 @@ class RubricEntryPointTests(unittest.TestCase):
                 new=AsyncMock(),
             ),
         ):
-            response = self.client.post("/api/scores/submit", json=self._score_payload())
+            response = self.client.post("/api/scores/submit", json=self._score_payload(), headers={"Authorization": "Bearer test"})
 
         self.assertEqual(response.status_code, 200)
 
@@ -188,8 +197,11 @@ class RubricEntryPointTests(unittest.TestCase):
         StubSessionRepository.rubric_id = "undersized-rubric"
         StubSessionRepository.rubric_config = {"criteria": DEFAULT_RUBRIC_TEMPLATE["criteria"][:3]}
         try:
-            with patch.object(scores, "SessionRepository", StubSessionRepository):
-                response = self.client.post("/api/scores/submit", json=self._score_payload())
+            with (
+                patch.object(scores, "SessionRepository", StubSessionRepository),
+                patch.object(scores, "authorize_session_access", return_value={"role": "panelist", "user_id": "panelist-1"}),
+            ):
+                response = self.client.post("/api/scores/submit", json=self._score_payload(), headers={"Authorization": "Bearer test"})
         finally:
             StubSessionRepository.rubric_id = None
             StubSessionRepository.rubric_config = DEFAULT_RUBRIC_TEMPLATE

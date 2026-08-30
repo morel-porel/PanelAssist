@@ -105,7 +105,13 @@ const getStudentKey = (state, index = state.currentStudentIndex) => {
   const student = state.studentList[index]
   const studentId = student?.id ?? student?.student_id ?? student?.studentId
 
-  return studentId ? String(studentId) : `student-index-${index}`
+  return studentId ? String(studentId) : null
+}
+
+const getStudentKeyById = (state, studentId) => {
+  if (studentId === null || studentId === undefined) return null
+  const key = String(studentId)
+  return state.studentList.some((student) => String(student.id) === key) ? key : null
 }
 
 const readRuntimeData = () => {
@@ -145,9 +151,9 @@ const pickStudentRuntimeState = (state, index = state.currentStudentIndex) => {
   const studentKey = getStudentKey(state, index)
 
   return {
-    transcriptBuffer: state.transcriptBuffersByStudent[studentKey] ?? [],
-    scoreSuggestions: state.scoreSuggestionsByStudent[studentKey] ?? {},
-    overrideScores: state.overrideScoresByStudent[studentKey] ?? {},
+    transcriptBuffer: studentKey ? state.transcriptBuffersByStudent[studentKey] ?? [] : [],
+    scoreSuggestions: studentKey ? state.scoreSuggestionsByStudent[studentKey] ?? {} : {},
+    overrideScores: studentKey ? state.overrideScoresByStudent[studentKey] ?? {} : {},
   }
 }
 
@@ -223,6 +229,7 @@ const useSessionStore = create((set) => ({
   setTranscriptBuffer: (segments) =>
     set((state) => {
       const studentKey = getStudentKey(state)
+      if (!studentKey) return {}
       const transcriptBuffer = Array.isArray(segments) ? segments : []
       const transcriptBuffersByStudent = {
         ...state.transcriptBuffersByStudent,
@@ -241,6 +248,7 @@ const useSessionStore = create((set) => ({
   appendTranscriptSegment: (segment) =>
     set((state) => {
       const studentKey = getStudentKey(state)
+      if (!studentKey) return {}
       const transcriptBuffer = [...state.transcriptBuffer, segment]
       const transcriptBuffersByStudent = {
         ...state.transcriptBuffersByStudent,
@@ -256,9 +264,35 @@ const useSessionStore = create((set) => ({
       return { transcriptBuffer, transcriptBuffersByStudent }
     }),
 
+  appendTranscriptSegmentForStudent: (studentId, segment) =>
+    set((state) => {
+      const studentKey = getStudentKeyById(state, studentId)
+      if (!studentKey) return {}
+      const transcriptBuffer = [
+        ...(state.transcriptBuffersByStudent[studentKey] ?? []),
+        segment,
+      ]
+      const transcriptBuffersByStudent = {
+        ...state.transcriptBuffersByStudent,
+        [studentKey]: transcriptBuffer,
+      }
+      const isActive = studentKey === getStudentKey(state)
+      const nextState = {
+        ...state,
+        transcriptBuffersByStudent,
+        ...(isActive ? { transcriptBuffer } : {}),
+      }
+      persistRuntimeData(nextState)
+      return {
+        transcriptBuffersByStudent,
+        ...(isActive ? { transcriptBuffer } : {}),
+      }
+    }),
+
   setScoreSuggestions: (suggestions) =>
     set((state) => {
       const studentKey = getStudentKey(state)
+      if (!studentKey) return {}
       const scoreSuggestions = suggestions ?? {}
       const scoreSuggestionsByStudent = {
         ...state.scoreSuggestionsByStudent,
@@ -277,6 +311,7 @@ const useSessionStore = create((set) => ({
   mergeScoreSuggestions: (suggestions) =>
     set((state) => {
       const studentKey = getStudentKey(state)
+      if (!studentKey) return {}
       const scoreSuggestions = {
         ...state.scoreSuggestions,
         ...suggestions,
@@ -295,9 +330,35 @@ const useSessionStore = create((set) => ({
       return { scoreSuggestions, scoreSuggestionsByStudent }
     }),
 
+  mergeScoreSuggestionsForStudent: (studentId, suggestions) =>
+    set((state) => {
+      const studentKey = getStudentKeyById(state, studentId)
+      if (!studentKey) return {}
+      const scoreSuggestions = {
+        ...(state.scoreSuggestionsByStudent[studentKey] ?? {}),
+        ...suggestions,
+      }
+      const scoreSuggestionsByStudent = {
+        ...state.scoreSuggestionsByStudent,
+        [studentKey]: scoreSuggestions,
+      }
+      const isActive = studentKey === getStudentKey(state)
+      const nextState = {
+        ...state,
+        scoreSuggestionsByStudent,
+        ...(isActive ? { scoreSuggestions } : {}),
+      }
+      persistRuntimeData(nextState)
+      return {
+        scoreSuggestionsByStudent,
+        ...(isActive ? { scoreSuggestions } : {}),
+      }
+    }),
+
   setOverrideScores: (scores) =>
     set((state) => {
       const studentKey = getStudentKey(state)
+      if (!studentKey) return {}
       const overrideScores = scores ?? {}
       const overrideScoresByStudent = {
         ...state.overrideScoresByStudent,
@@ -315,9 +376,11 @@ const useSessionStore = create((set) => ({
 
   markStudentSubmitted: (studentId, scores) =>
     set((state) => {
+      const studentKey = getStudentKeyById(state, studentId)
+      if (!studentKey) return {}
       const submittedScores = {
         ...state.submittedScores,
-        [studentId]: scores,
+        [studentKey]: scores,
       }
       const nextState = {
         ...state,
@@ -350,9 +413,11 @@ const useSessionStore = create((set) => ({
 
   recordSubmission: (studentId, scores) =>
     set((state) => {
+      const studentKey = getStudentKeyById(state, studentId)
+      if (!studentKey) return {}
       const submittedScores = {
         ...state.submittedScores,
-        [studentId]: scores,
+        [studentKey]: scores,
       }
       const nextState = {
         ...state,

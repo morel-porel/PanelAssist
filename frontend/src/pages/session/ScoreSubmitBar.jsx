@@ -4,6 +4,7 @@ import useSessionStore from '../../store/sessionStore'
 
 export default function ScoreSubmitBar({
   studentName,
+  studentId,
   overrideScores = {},
   criteria = [],
   isSubmitted = false,
@@ -12,12 +13,8 @@ export default function ScoreSubmitBar({
 }) {
   const sessionId = useSessionStore((state) => state.sessionId)
   const panelistId = useSessionStore((state) => state.panelistId)
-  const studentList = useSessionStore((state) => state.studentList)
-  const currentStudentIndex = useSessionStore((state) => state.currentStudentIndex)
   const recordSubmission = useSessionStore((state) => state.recordSubmission)
   const [isSubmitting, setIsSubmitting] = useState(false)
-
-  const currentStudent = studentList[currentStudentIndex]
 
   const isValidScore = (value) => {
     if (value === null || value === undefined || value === '') return false
@@ -33,7 +30,7 @@ export default function ScoreSubmitBar({
   const handleClick = async () => {
     onSubmitAttempt?.()
 
-    if (!allScored || isSubmitted || isSubmitting) return
+    if (!studentId || !allScored || isSubmitted || isSubmitting) return
 
     const scores = criteria.map((criterion) => ({
       criterion: criterion.name,
@@ -42,7 +39,7 @@ export default function ScoreSubmitBar({
 
     const payload = {
       session_id: sessionId,
-      student_id: currentStudent?.id ?? currentStudent?.student_id,
+      student_id: studentId,
       panelist_id: panelistId,
       scores,
     }
@@ -78,7 +75,7 @@ export default function ScoreSubmitBar({
           </p>
         )}
         <button
-          disabled={isSubmitted || isSubmitting}
+          disabled={!studentId || isSubmitted || isSubmitting}
           onClick={handleClick}
           type="button"
           className={[
