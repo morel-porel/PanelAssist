@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useLocation, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import api from '../../api/axios'
+import useSessionStore from '../../store/sessionStore'
 
 const CREATED_SESSION_STORAGE_PREFIX = 'panelassist_created_session_'
 
@@ -25,7 +26,9 @@ function getErrorMessage(error, fallback) {
 
   if (typeof data === 'string') return data
 
-  return data?.message ?? data?.detail ?? data?.error ?? fallback
+  const detail = data?.detail
+  if (typeof detail === 'string') return detail
+  return detail?.message ?? data?.message ?? data?.error ?? fallback
 }
 
 function StatusPill({ ready, warning = false, children }) {
@@ -59,6 +62,8 @@ function ChecklistItem({ description, ready, title, warning = false }) {
 export default function SessionReadinessPage() {
   const { sessionId } = useParams()
   const { state } = useLocation()
+  const navigate = useNavigate()
+  const setSessionData = useSessionStore((storeState) => storeState.setSessionData)
   const session = state?.session ?? getStoredSession(sessionId)
 
   const [panelists, setPanelists] = useState([])
@@ -67,6 +72,9 @@ export default function SessionReadinessPage() {
   const [documentStatus, setDocumentStatus] = useState(null)
   const [documentError, setDocumentError] = useState('')
   const [documentLoading, setDocumentLoading] = useState(false)
+  const [readiness, setReadiness] = useState(null)
+  const [lifecycleError, setLifecycleError] = useState('')
+  const [starting, setStarting] = useState(false)
   const documentPollTimerRef = useRef(null)
   const loadDocumentStatusRef = useRef(null)
 
@@ -80,8 +88,8 @@ export default function SessionReadinessPage() {
   const documentFailed = documentStatus?.indexing_status === 'failed'
   const documentMissing = documentStatus?.indexing_status === 'missing'
   const documentPending = documentStatus?.indexing_status === 'pending'
-  const sessionReady =
-    panelists.length > 0 && students.length > 0 && Boolean(rubricName) && documentReady
+  const sessionReady = Boolean(readiness?.ready)
+  const sessionStatus = readiness?.status ?? session?.status ?? 'Unavailable'
   const uploadLink = `/admin/upload?session_id=${sessionId}`
 
   const loadPanelists = useCallback(async () => {
@@ -100,6 +108,20 @@ export default function SessionReadinessPage() {
       setPanelistsError(getErrorMessage(error, 'Could not load panelists'))
     } finally {
       setPanelistsLoading(false)
+    }
+  }, [sessionId])
+
+  const loadReadiness = useCallback(async () => {
+    if (!sessionId) return null
+    setLifecycleError('')
+    try {
+      const response = await api.get(`/api/sessions/${sessionId}/readiness`)
+      setReadiness(response.data)
+      return response.data
+    } catch (error) {
+      setReadiness(null)
+      setLifecycleError(getErrorMessage(error, 'Could not load session readiness'))
+      return null
     }
   }, [sessionId])
 
@@ -126,6 +148,7 @@ export default function SessionReadinessPage() {
       const nextStatus = response.data?.indexing_status
 
       setDocumentStatus(response.data)
+      await loadReadiness()
 
       if (nextStatus === 'pending') {
         documentPollTimerRef.current = window.setTimeout(() => {
@@ -153,7 +176,7 @@ export default function SessionReadinessPage() {
     } finally {
       setDocumentLoading(false)
     }
-  }, [sessionId, stopDocumentPolling])
+  }, [loadReadiness, sessionId, stopDocumentPolling])
 
   useEffect(() => {
     loadDocumentStatusRef.current = loadDocumentStatus
@@ -163,13 +186,37 @@ export default function SessionReadinessPage() {
     const timerId = window.setTimeout(() => {
       loadPanelists()
       loadDocumentStatus()
+      loadReadiness()
     }, 0)
 
     return () => {
       window.clearTimeout(timerId)
       stopDocumentPolling()
     }
-  }, [loadDocumentStatus, loadPanelists, stopDocumentPolling])
+  }, [loadDocumentStatus, loadPanelists, loadReadiness, stopDocumentPolling])
+
+  const handleStartSession = async () => {
+    setStarting(true)
+    setLifecycleError('')
+    try {
+      const latest = await loadReadiness()
+      if (!latest?.ready || latest.status !== 'Pending') return
+      await api.post(`/api/sessions/${sessionId}/start`)
+      setSessionData({
+        sessionId,
+        sessionTitle: latest.title ?? session?.title ?? null,
+        sessionStatus: 'Active',
+        studentList: latest.student_list ?? [],
+      })
+      navigate(`/session/${sessionId}`)
+    } catch (error) {
+      const message = getErrorMessage(error, 'Could not start session')
+      await loadReadiness()
+      setLifecycleError(message)
+    } finally {
+      setStarting(false)
+    }
+  }
 
   const documentDescription = (() => {
     if (documentLoading && !documentStatus) {
@@ -270,7 +317,7 @@ export default function SessionReadinessPage() {
             <p>Session ID: {sessionId}</p>
             <p>Session code: {session?.session_code ?? 'Unavailable'}</p>
             <p>Title: {session?.title ?? 'Unavailable'}</p>
-            <p>Status: {session?.status ?? 'Unavailable'}</p>
+            <p>Status: {sessionStatus}</p>
             <p>Defense date: {session?.defense_date ?? 'Unavailable'}</p>
             <p>Defense time: {session?.defense_time || 'Not set'}</p>
           </div>
@@ -292,6 +339,7 @@ export default function SessionReadinessPage() {
               onClick={() => {
                 loadPanelists()
                 loadDocumentStatus()
+                loadReadiness()
               }}
               type="button"
             >
@@ -305,7 +353,7 @@ export default function SessionReadinessPage() {
                 panelistsError ||
                 `${panelists.length} panelist${panelists.length === 1 ? '' : 's'} assigned`
               }
-              ready={panelists.length > 0}
+              ready={Boolean(readiness?.checks?.panelists_assigned)}
               title="Panelists assigned"
               warning={Boolean(panelistsError)}
             />
@@ -316,12 +364,12 @@ export default function SessionReadinessPage() {
             />
             <ChecklistItem
               description={rubricName}
-              ready={Boolean(rubricName)}
-              title="Rubric attached"
+              ready={Boolean(readiness?.checks?.rubric_valid)}
+              title="Rubric ready"
             />
             <ChecklistItem
               description={documentDescription}
-              ready={documentReady}
+              ready={Boolean(readiness?.checks?.document_ready)}
               title="Document indexed"
               warning={documentFailed || documentMissing || Boolean(documentError)}
             />
@@ -354,6 +402,14 @@ export default function SessionReadinessPage() {
         </section>
 
         <div className="flex flex-wrap gap-3">
+          <button
+            className="rounded-full bg-[#2E7D5E] px-5 py-2 text-sm font-semibold text-white enabled:hover:bg-[#245f48] disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={!sessionReady || sessionStatus !== 'Pending' || starting}
+            onClick={handleStartSession}
+            type="button"
+          >
+            {starting ? 'Starting...' : 'Start Session'}
+          </button>
           <Link
             className="rounded-full bg-[#2E7D5E] px-5 py-2 text-sm font-semibold text-white hover:bg-[#245f48]"
             to={`/admin/upload?session_id=${sessionId}`}
@@ -367,6 +423,11 @@ export default function SessionReadinessPage() {
             Back to sessions
           </Link>
         </div>
+        {lifecycleError && (
+          <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            {lifecycleError}
+          </p>
+        )}
       </div>
     </div>
   )

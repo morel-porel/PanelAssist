@@ -10,6 +10,7 @@ const initialState = {
   panelistId: null,
   defenseTitle: null,
   sessionTitle: null,
+  sessionStatus: null,
   rubricConfig: [],
   studentList: [],
   currentStudentIndex: 0,
@@ -32,6 +33,7 @@ const normalizeSessionData = (data) => ({
   panelistId: data.panelistId ?? data.panelist_id ?? null,
   defenseTitle: data.defenseTitle ?? data.defense_title ?? null,
   sessionTitle: data.sessionTitle ?? data.session_title ?? null,
+  sessionStatus: data.sessionStatus ?? data.session_status ?? data.status ?? null,
   rubricConfig: data.rubricConfig ?? data.rubric_config ?? [],
   studentList: (data.studentList ?? data.student_list ?? []).map(normalizeStudent),
 })
@@ -175,6 +177,7 @@ const useSessionStore = create((set) => ({
         panelistId: data.panelistId ?? state.panelistId,
         defenseTitle: data.defenseTitle ?? state.defenseTitle,
         sessionTitle: data.sessionTitle ?? state.sessionTitle,
+        sessionStatus: data.sessionStatus ?? state.sessionStatus,
         rubricConfig: data.rubricConfig ?? state.rubricConfig,
         studentList: data.studentList ?? state.studentList,
       }
@@ -189,6 +192,13 @@ const useSessionStore = create((set) => ({
         ...initialState,
         ...persistSessionData(data),
       }
+    }),
+
+  setSessionStatus: (sessionStatus) =>
+    set((state) => {
+      const nextSessionData = { ...state, sessionStatus }
+      persistSessionData(nextSessionData)
+      return { sessionStatus }
     }),
 
   setCurrentStudentIndex: (index) =>

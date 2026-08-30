@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
+import api from '../../api/axios'
 import useSessionStore from '../../store/sessionStore'
 import { startCapture, stopCapture } from '../../services/AudioCaptureService'
 import TranscriptPanel from './TranscriptPanel'
@@ -139,12 +140,15 @@ function mapSuggestionsByCriterion(suggestions) {
 
 function SessionDashboard() {
   const navigate = useNavigate()
+  const { sessionId: routeSessionId } = useParams()
 
   const [micPermissionDenied, setMicPermissionDenied] = useState(false)
   const [activePanel, setActivePanel] = useState('rubric')
   const [scoringSocketLive, setScoringSocketLive] = useState(false)
   const [audioCaptureEnabled, setAudioCaptureEnabled] = useState(false)
   const [audioStatus, setAudioStatus] = useState('Idle')
+  const [sessionError, setSessionError] = useState('')
+  const [closing, setClosing] = useState(false)
 
   // submitAttempted lives here so both RubricScoringPanel (highlights) and
   // ScoreSubmitBar (fires the attempt) share the same flag.
@@ -157,7 +161,8 @@ function SessionDashboard() {
 
   const isAuthenticated = Boolean(getStoredToken())
 
-  const sessionId           = useSessionStore((s) => s.sessionId)
+  const storedSessionId     = useSessionStore((s) => s.sessionId)
+  const sessionId           = routeSessionId ?? storedSessionId
   const panelistId          = useSessionStore((s) => s.panelistId)
   const defenseTitle        = useSessionStore((s) => s.defenseTitle)
   const sessionTitle        = useSessionStore((s) => s.sessionTitle)
@@ -171,12 +176,15 @@ function SessionDashboard() {
   const appendTranscriptSegment = useSessionStore((s) => s.appendTranscriptSegment)
   const mergeScoreSuggestions   = useSessionStore((s) => s.mergeScoreSuggestions)
   const setOverrideScores       = useSessionStore((s) => s.setOverrideScores)
+  const sessionStatus           = useSessionStore((s) => s.sessionStatus)
+  const setSessionStatus        = useSessionStore((s) => s.setSessionStatus)
 
   const currentStudent     = studentList[currentStudentIndex]
   const currentStudentId   = getStudentId(currentStudent)
   const currentStudentName = getStudentName(currentStudent)
   const currentStudentSubmitted = hasSubmittedScore(currentStudent, submittedScores)
   const dashboardTitle = defenseTitle ?? sessionTitle ?? 'Untitled defense'
+  const isActive = sessionStatus === 'Active'
 
   // Stable criteria list shared between RubricScoringPanel and ScoreSubmitBar.
   const panelTabs = [
@@ -193,6 +201,15 @@ function SessionDashboard() {
       navigate('/login', { replace: true })
     }
   }, [navigate])
+
+  useEffect(() => {
+    if (!sessionId || !getStoredToken()) return
+    api.get(`/api/sessions/${sessionId}/readiness`)
+      .then((response) => setSessionStatus(response.data?.status ?? null))
+      .catch((error) => setSessionError(
+        error?.response?.data?.detail ?? 'Unable to load session status',
+      ))
+  }, [sessionId, setSessionStatus])
 
   // ------------------------------------------------------------------
   // Microphone permission denied
@@ -257,6 +274,7 @@ function SessionDashboard() {
 
     if (
       !audioCaptureEnabled ||
+      !isActive ||
       !token ||
       !sessionId ||
       !panelistId ||
@@ -273,7 +291,7 @@ function SessionDashboard() {
     })
 
     return () => stopCapture()
-  }, [audioCaptureEnabled, sessionId, panelistId, currentStudentId])
+  }, [audioCaptureEnabled, isActive, sessionId, panelistId, currentStudentId])
 
   // ------------------------------------------------------------------
   // Scoring WebSocket lifecycle
@@ -281,7 +299,7 @@ function SessionDashboard() {
   useEffect(() => {
     const token = getStoredToken()
 
-    if (!token || !sessionId || !panelistId) {
+    if (!isActive || !token || !sessionId || !panelistId) {
       return undefined
     }
 
@@ -348,7 +366,7 @@ function SessionDashboard() {
       setScoringSocketLive(false)
       websocket.close(1000, 'Session dashboard unmounted')
     }
-  }, [currentStudentId, mergeScoreSuggestions, panelistId, sessionId])
+  }, [currentStudentId, isActive, mergeScoreSuggestions, panelistId, sessionId])
 
   // ------------------------------------------------------------------
   // Handlers
@@ -385,6 +403,23 @@ function SessionDashboard() {
     setSubmitAttempted(false)
   }, [])
 
+  const handleCloseSession = useCallback(async () => {
+    if (!sessionId || !window.confirm('Close this session and continue to consolidation?')) return
+    setClosing(true)
+    setSessionError('')
+    try {
+      const response = await api.post(`/api/sessions/${sessionId}/close`)
+      setSessionStatus(response.data.status)
+      stopCapture()
+      navigate(`/consolidation/${sessionId}`)
+    } catch (error) {
+      const detail = error?.response?.data?.detail
+      setSessionError(typeof detail === 'string' ? detail : 'Could not close session')
+    } finally {
+      setClosing(false)
+    }
+  }, [navigate, sessionId, setSessionStatus])
+
   // ------------------------------------------------------------------
   // Render
   // ------------------------------------------------------------------
@@ -401,18 +436,31 @@ function SessionDashboard() {
           <h1 className="mt-1 truncate text-2xl font-semibold text-[#245f48]">
             {dashboardTitle}
           </h1>
+          <span className="mt-2 inline-flex rounded-full border border-[#2E7D5E]/30 bg-[#2E7D5E]/10 px-3 py-1 text-xs font-semibold text-[#2E7D5E]">
+            Status: {sessionStatus ?? 'Loading'}
+          </span>
         </div>
         <div className="flex flex-col gap-3 lg:items-end">
           <div className="flex max-w-full flex-col gap-2 lg:items-end">
             <span className="text-xs font-semibold uppercase tracking-wide text-[#2E7D5E]">
               Now evaluating
             </span>
-            <StudentSwitcher />
+            {isActive && <StudentSwitcher />}
             <span className="text-xs font-medium text-[#245f48]/65">
               Active student: {currentStudentName}
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-2 lg:justify-end">
+            {isActive && (
+              <button
+                className="rounded-full border border-red-600 px-3 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                disabled={closing}
+                onClick={handleCloseSession}
+                type="button"
+              >
+                {closing ? 'Closing...' : 'Close Session'}
+              </button>
+            )}
             <button
               className={[
                 'rounded-full px-3 py-1 text-xs font-semibold text-white transition-colors',
@@ -420,6 +468,7 @@ function SessionDashboard() {
                   ? 'bg-red-600 hover:bg-red-700'
                   : 'bg-[#2E7D5E] hover:bg-[#245f48]',
               ].join(' ')}
+              disabled={!isActive}
               onClick={handleToggleMicrophone}
               type="button"
             >
@@ -435,6 +484,23 @@ function SessionDashboard() {
         </div>
       </header>
 
+      {sessionError && (
+        <div className="mx-6 mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {sessionError}
+        </div>
+      )}
+
+      {!isActive && (
+        <div className="m-6 rounded-xl border border-[#D5D3CC] bg-white p-8 text-center">
+          <h2 className="text-xl font-semibold text-[#245f48]">
+            {sessionStatus === 'Closed' ? 'This session is closed' : 'This session is not active'}
+          </h2>
+          <p className="mt-2 text-sm text-[#245f48]/70">
+            Live transcript, scoring, and document actions are available only while the session is Active.
+          </p>
+        </div>
+      )}
+
       {/* Microphone warning banner */}
       {micPermissionDenied && (
         <div className="mx-6 mt-4">
@@ -443,7 +509,7 @@ function SessionDashboard() {
       )}
 
       {/* Main content area */}
-      <main
+      {isActive && <main
         className="flex min-h-0 flex-1"
         data-panelist-id={panelistId ?? ''}
         data-session-id={sessionId ?? ''}
@@ -515,17 +581,17 @@ function SessionDashboard() {
             </div>
           </div>
         </aside>
-      </main>
+      </main>}
 
       {/* Bottom bar — replaces ScoreSubmitBarStub */}
-      <ScoreSubmitBar
+      {isActive && <ScoreSubmitBar
         criteria={criteria}
         isSubmitted={currentStudentSubmitted}
         overrideScores={overrideScores}
         studentName={currentStudentName}
         onSubmitAttempt={handleSubmitAttempt}
         onSuccess={handleSubmitSuccess}
-      />
+      />}
 
       {/* Confirmation modal */}
       <ScoreConfirmationModal

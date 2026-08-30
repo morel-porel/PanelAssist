@@ -2,10 +2,20 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session as DBSession
 
 from app.db.base import get_db
+from datetime import datetime, timezone
+
+from app.models.document import StudentDocument
 from app.models.session import SessionPanelist
+from app.models.student import Student
 from app.models.user import User
-from app.api.deps import require_admin
-from app.schemas.admin import SessionCreateRequest, SessionCreateResponse
+from app.api.deps import require_admin, require_session_access
+from app.schemas.admin import (
+    SessionCreateRequest,
+    SessionCreateResponse,
+    SessionReadinessResponse,
+    SessionStateResponse,
+)
+from app.services.document_indexing import INDEX_STATUS_READY
 from app.schemas.rubrics import RubricConfig
 from app.services.session_repository import SessionRepository
 from app.core.security import hash_password
@@ -13,8 +23,56 @@ from app.core.security import hash_password
 router = APIRouter(prefix="/api/sessions", tags=["sessions"])
 
 
+def _readiness(session, db: DBSession, repo: SessionRepository) -> dict:
+    panelist_rows = (
+        db.query(SessionPanelist)
+        .join(User, SessionPanelist.panelist_id == User.user_id)
+        .filter(SessionPanelist.session_id == session.session_id)
+        .all()
+    )
+    rubric_config = repo.resolve_rubric_config(session.rubric_id)
+    latest_document = (
+        db.query(StudentDocument)
+        .filter(StudentDocument.session_id == session.session_id)
+        .order_by(StudentDocument.uploaded_at.desc())
+        .first()
+    )
+    checks = {
+        "panelists_assigned": len(panelist_rows) > 0,
+        "rubric_valid": repo.is_rubric_usable(rubric_config),
+        "document_ready": bool(
+            latest_document and latest_document.indexing_status == INDEX_STATUS_READY
+        ),
+    }
+    students = (
+        db.query(Student)
+        .filter(Student.session_id == session.session_id)
+        .order_by(Student.defense_order.asc())
+        .all()
+    )
+    return {
+        "session_id": session.session_id,
+        "title": session.title,
+        "status": session.status,
+        "ready": all(checks.values()),
+        "checks": checks,
+        "student_list": [
+            {
+                "student_id": student.student_id,
+                "name": student.name,
+                "defense_order": student.defense_order,
+            }
+            for student in students
+        ],
+    }
+
+
 @router.get("/{session_id}/panelists")
-def get_session_panelists(session_id: str, db: DBSession = Depends(get_db)):
+def get_session_panelists(
+    session_id: str,
+    _access: dict = Depends(require_session_access),
+    db: DBSession = Depends(get_db),
+):
     rows = (
         db.query(SessionPanelist.panelist_id, User.name)
         .outerjoin(User, SessionPanelist.panelist_id == User.user_id)
@@ -34,7 +92,11 @@ def get_session_panelists(session_id: str, db: DBSession = Depends(get_db)):
 
 
 @router.get("/{session_id}/rubric", response_model=RubricConfig)
-def get_session_rubric(session_id: str, db: DBSession = Depends(get_db)):
+def get_session_rubric(
+    session_id: str,
+    _access: dict = Depends(require_session_access),
+    db: DBSession = Depends(get_db),
+):
     repo = SessionRepository(db)
     session = repo.find_by_id(session_id)
 
@@ -58,6 +120,60 @@ def get_session_rubric(session_id: str, db: DBSession = Depends(get_db)):
         )
 
     return RubricConfig.model_validate(rubric_config)
+
+
+@router.get("/{session_id}/readiness", response_model=SessionReadinessResponse)
+def get_session_readiness(
+    access: dict = Depends(require_session_access),
+    db: DBSession = Depends(get_db),
+):
+    return _readiness(access["session"], db, SessionRepository(db))
+
+
+@router.post("/{session_id}/start", response_model=SessionStateResponse)
+def start_session(
+    access: dict = Depends(require_session_access),
+    db: DBSession = Depends(get_db),
+):
+    session = access["session"]
+    if access["role"] != "session_admin":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Administrator access required")
+    if session.status != "Pending":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Only Pending sessions can be started; session is {session.status}",
+        )
+
+    readiness = _readiness(session, db, SessionRepository(db))
+    if not readiness["ready"]:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={"message": "Session is not ready to start", **readiness},
+        )
+
+    session.status = "Active"
+    db.commit()
+    db.refresh(session)
+    return {"session_id": session.session_id, "status": session.status}
+
+
+@router.post("/{session_id}/close", response_model=SessionStateResponse)
+def close_session(
+    access: dict = Depends(require_session_access),
+    db: DBSession = Depends(get_db),
+):
+    session = access["session"]
+    if session.status != "Active":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Only Active sessions can be closed; session is {session.status}",
+        )
+
+    session.status = "Closed"
+    session.closed_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(session)
+    return {"session_id": session.session_id, "status": session.status}
 
 
 @router.post("", response_model=SessionCreateResponse)
