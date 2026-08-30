@@ -9,7 +9,7 @@ class PanelistScore(Base):
 
     score_id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     session_id = Column(String, nullable=False)
-    student_id = Column(String, nullable=True)
+    student_id = Column(String, nullable=False)
     panelist_id = Column(String, nullable=False)
     criterion = Column(String(100), nullable=False)
     final_score = Column(Float, nullable=False)
@@ -23,7 +23,7 @@ class ScoreAuditLog(Base):
 
     log_id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     session_id = Column(String, nullable=False)
-    student_id = Column(String, nullable=True)
+    student_id = Column(String, nullable=False)
     panelist_id = Column(String, nullable=False)
     action = Column(String(50), nullable=False)
     payload_json = Column(String, nullable=False)
