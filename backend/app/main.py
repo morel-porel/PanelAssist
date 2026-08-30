@@ -8,6 +8,7 @@ from app.api.routes import consolidation_ws
 from app.api.routes import sessions
 from app.api.routes import admin
 from app.api.routes import rubrics
+from app.api.routes import reports
 
 app = FastAPI(title="PanelAssist API", version="1.0.0")
 
@@ -26,6 +27,7 @@ app.include_router(documents.router)
 app.include_router(consolidation_ws.router)
 app.include_router(sessions.router)
 app.include_router(rubrics.router)
+app.include_router(reports.router)
 
 @app.get("/")
 def root():
