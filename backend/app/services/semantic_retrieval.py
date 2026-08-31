@@ -49,6 +49,12 @@ class SemanticRetrievalEngine:
         metadata_path = FAISS_INDEX_ROOT / session_id / "document_chunks.json"
 
         if not index_path.exists() or not metadata_path.exists():
+            # The DB may say a document is "ready" while the on-disk FAISS index is
+            # missing (e.g. ephemeral disk wiped on redeploy). Self-heal by rebuilding
+            # the index from the chunks already persisted in the database.
+            self._rebuild_missing_index(session_id)
+
+        if not index_path.exists() or not metadata_path.exists():
             raise ValueError(
                 f"No FAISS index found for session_id={session_id}. "
                 "Ensure document indexing has completed before querying."
@@ -142,6 +148,32 @@ class SemanticRetrievalEngine:
             )
 
         return results, latency_ms
+
+    def _rebuild_missing_index(self, session_id: str) -> None:
+        from app.services.document_indexing import DocumentIndexingService
+
+        has_ready_chunks = (
+            self.db.query(DocumentChunk)
+            .join(StudentDocument, DocumentChunk.doc_id == StudentDocument.doc_id)
+            .filter(
+                StudentDocument.session_id == session_id,
+                StudentDocument.indexing_status == "ready",
+            )
+            .first()
+            is not None
+        )
+        if not has_ready_chunks:
+            return
+
+        try:
+            DocumentIndexingService(
+                self.db, index_root=FAISS_INDEX_ROOT
+            ).rebuild_session_index(session_id)
+        except Exception:
+            logger.exception(
+                "Failed to self-heal missing FAISS index for session_id=%s",
+                session_id,
+            )
 
     def _lexical_fallback(
         self,

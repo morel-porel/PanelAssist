@@ -6,6 +6,7 @@ from datetime import datetime
 from pathlib import Path
 
 import numpy as np
+from sqlalchemy import or_
 from sqlalchemy.orm import Session as DBSession
 
 from app.models.document import DocumentChunk, StudentDocument
@@ -90,11 +91,18 @@ class DocumentIndexingService:
             self._replace_document_chunks(document.doc_id, chunks)
             self.db.commit()
 
+            if not self._is_pending(document.doc_id):
+                return None
+
+            # Build and persist the FAISS index to disk *before* flipping the DB
+            # status to "ready", so a crash/restart never leaves the DB claiming
+            # readiness while the index file is missing.
+            faiss_index_path, faiss_metadata_path = self.rebuild_session_index(
+                session_id, include_doc_id=document.doc_id
+            )
+
             if not self._mark_ready_if_pending(document.doc_id):
                 return None
-            faiss_index_path, faiss_metadata_path = self.rebuild_session_index(
-                session_id
-            )
 
             document = self.db.get(StudentDocument, document.doc_id)
             if not document or document.indexing_status != INDEX_STATUS_READY:
@@ -178,13 +186,23 @@ class DocumentIndexingService:
 
         return chunks
 
-    def rebuild_session_index(self, session_id: str) -> tuple[Path, Path]:
+    def rebuild_session_index(
+        self, session_id: str, *, include_doc_id: str | None = None
+    ) -> tuple[Path, Path]:
+        status_filter = StudentDocument.indexing_status == INDEX_STATUS_READY
+        if include_doc_id is not None:
+            # Allow the document currently being indexed (still "pending") to be
+            # included so the index can be built before the status flips to ready.
+            status_filter = or_(
+                status_filter, StudentDocument.doc_id == include_doc_id
+            )
+
         chunk_rows = (
             self.db.query(DocumentChunk)
             .join(StudentDocument, DocumentChunk.doc_id == StudentDocument.doc_id)
             .filter(
                 StudentDocument.session_id == session_id,
-                StudentDocument.indexing_status == INDEX_STATUS_READY,
+                status_filter,
             )
             .order_by(StudentDocument.doc_id, DocumentChunk.chunk_sequence)
             .all()
