@@ -403,6 +403,13 @@ function SessionDashboard() {
     setSubmitAttempted(false)
   }, [])
 
+  const handleViewConsolidation = useCallback(() => {
+    if (!sessionId) return
+    setModalOpen(false)
+    setSubmitAttempted(false)
+    navigate(`/consolidation/${sessionId}`)
+  }, [navigate, sessionId])
+
   const handleCloseSession = useCallback(async () => {
     if (!sessionId || !window.confirm('Close this session and continue to consolidation?')) return
     setClosing(true)
@@ -607,6 +614,8 @@ function SessionDashboard() {
         studentName={modalStudentName}
         criteriaCount={modalCriteriaCount}
         onDone={handleModalDone}
+        onViewConsolidation={handleViewConsolidation}
+        sessionId={sessionId}
       />
     </div>
   )

@@ -14,6 +14,8 @@ export default function ScoreConfirmationModal({
   studentName,
   criteriaCount = 4,
   onDone,
+  onViewConsolidation,
+  sessionId,
 }) {
   if (!isOpen) return null
 
@@ -25,7 +27,6 @@ export default function ScoreConfirmationModal({
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 px-4"
     >
       <div className="w-full max-w-sm rounded-xl border border-[#2E7D5E]/30 bg-white px-8 py-8 text-center shadow-xl">
-        {/* Checkmark icon */}
         <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-full border-2 border-[#2E7D5E] bg-[#2E7D5E]/10">
           <svg
             aria-hidden="true"
@@ -58,13 +59,24 @@ export default function ScoreConfirmationModal({
           Forwarded to consolidation.
         </p>
 
-        <button
-          onClick={onDone}
-          type="button"
-          className="mt-7 w-full rounded-full bg-[#2E7D5E] py-2.5 text-sm font-semibold text-white hover:bg-[#245f48] transition-colors"
-        >
-          Done
-        </button>
+        <div className="mt-7 flex flex-col gap-3">
+          {onViewConsolidation && sessionId ? (
+            <button
+              onClick={onViewConsolidation}
+              type="button"
+              className="w-full rounded-full bg-[#2E7D5E] py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#245f48]"
+            >
+              View consolidation
+            </button>
+          ) : null}
+          <button
+            onClick={onDone}
+            type="button"
+            className="w-full rounded-full border border-[#2E7D5E]/30 bg-white py-2.5 text-sm font-semibold text-[#245f48] transition-colors hover:bg-[#F0EFEA]"
+          >
+            Done
+          </button>
+        </div>
       </div>
     </div>
   )
