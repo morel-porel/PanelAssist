@@ -22,10 +22,12 @@ services:
     # faiss_indexes/ and uploaded_documents/ are written to local disk by the app.
     # Render's default filesystem is ephemeral (wiped on every deploy/restart).
     # Attach a persistent disk if you need uploaded documents/vector indexes to survive.
-    disks:
-      - name: panelassist-data
-        mountPath: /opt/render/project/src/backend
-        sizeGB: 1
+    # Note: a disk requires a paid instance type and mounts as an empty dir, so it
+    # must point at a subdirectory (not rootDir itself) or you'll lose your app code.
+    disk:
+      name: panelassist-data
+      mountPath: /opt/render/project/src/backend/faiss_indexes
+      sizeGB: 1
 
   - type: web
     name: panelassist-frontend
