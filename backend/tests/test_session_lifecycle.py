@@ -15,6 +15,15 @@ from app.models.session import Session, SessionPanelist
 from app.models.student import Student
 
 
+def document_state(indexing_status, doc_id="document-1", filename="document.pdf"):
+    return SimpleNamespace(
+        doc_id=doc_id,
+        original_filename=filename,
+        indexing_status=indexing_status,
+        failure_reason=None,
+    )
+
+
 class FakeQuery:
     def __init__(self, rows):
         self.rows = rows
@@ -87,7 +96,7 @@ class SessionLifecycleTests(unittest.TestCase):
         db = FakeDatabase(
             self.session,
             panelists=[SimpleNamespace(panelist_id="panelist-1")],
-            documents=[SimpleNamespace(indexing_status="pending")],
+            documents=[document_state("pending")],
         )
         readiness = sessions._readiness(self.session, db, FakeRepository())
 
@@ -103,8 +112,8 @@ class SessionLifecycleTests(unittest.TestCase):
 
     def test_each_missing_requirement_blocks_readiness(self):
         cases = [
-            ([], [SimpleNamespace(indexing_status="ready")], True, "panelists_assigned"),
-            ([SimpleNamespace(panelist_id="panelist-1")], [SimpleNamespace(indexing_status="ready")], False, "rubric_valid"),
+            ([], [document_state("ready")], True, "panelists_assigned"),
+            ([SimpleNamespace(panelist_id="panelist-1")], [document_state("ready")], False, "rubric_valid"),
             ([SimpleNamespace(panelist_id="panelist-1")], [], True, "document_ready"),
         ]
 
@@ -124,11 +133,55 @@ class SessionLifecycleTests(unittest.TestCase):
             FakeDatabase(
                 self.session,
                 panelists=[SimpleNamespace(panelist_id="panelist-1")],
-                documents=[SimpleNamespace(indexing_status="ready")],
+                documents=[document_state("ready")],
             ),
             FakeRepository(),
         )
         self.assertTrue(readiness["ready"])
+
+    def test_readiness_lists_documents_and_requires_at_least_one_ready(self):
+        documents = [
+            SimpleNamespace(
+                doc_id="ready-doc",
+                original_filename="main.pdf",
+                indexing_status="ready",
+                failure_reason=None,
+            ),
+            SimpleNamespace(
+                doc_id="failed-doc",
+                original_filename="appendix.pdf",
+                indexing_status="failed",
+                failure_reason="Unreadable PDF",
+            ),
+        ]
+        readiness = sessions._readiness(
+            self.session,
+            FakeDatabase(
+                self.session,
+                panelists=[SimpleNamespace(panelist_id="panelist-1")],
+                documents=documents,
+            ),
+            FakeRepository(),
+        )
+
+        self.assertTrue(readiness["checks"]["document_ready"])
+        self.assertEqual(
+            readiness["documents"],
+            [
+                {
+                    "doc_id": "ready-doc",
+                    "filename": "main.pdf",
+                    "indexing_status": "ready",
+                    "failure_reason": None,
+                },
+                {
+                    "doc_id": "failed-doc",
+                    "filename": "appendix.pdf",
+                    "indexing_status": "failed",
+                    "failure_reason": "Unreadable PDF",
+                },
+            ],
+        )
 
     def test_start_keeps_pending_session_when_not_ready(self):
         db = FakeDatabase(self.session)

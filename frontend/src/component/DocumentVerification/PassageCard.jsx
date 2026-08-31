@@ -22,6 +22,13 @@ const styles = {
     fontSize: '0.9375rem',
     lineHeight: 1.55,
   },
+  source: {
+    margin: 0,
+    color: '#245f48',
+    fontSize: '0.875rem',
+    fontWeight: 700,
+    lineHeight: 1.4,
+  },
 }
 
 export default function PassageCard({
@@ -29,9 +36,11 @@ export default function PassageCard({
   section_label,
   page_number,
   passage_text,
+  source_filename,
 }) {
   return (
     <article style={styles.card}>
+      <p style={styles.source}>Source: {source_filename || 'Unknown document'}</p>
       <p style={styles.meta}>
         {rank} &nbsp;&middot;&nbsp; Section {section_label}, p. {page_number}
       </p>

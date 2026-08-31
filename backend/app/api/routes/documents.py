@@ -50,8 +50,11 @@ UPLOAD_ROOT = Path("uploaded_documents")
 
 
 def _safe_filename(filename: str) -> str:
-    name = Path(filename).name
-    return re.sub(r"[^A-Za-z0-9._-]", "_", name)
+    # Storage uses doc_id, so preserve a readable display name while removing
+    # path components and control characters supplied by the client.
+    name = filename.replace("\\", "/").rsplit("/", 1)[-1]
+    name = re.sub(r"[\x00-\x1f\x7f]", "_", name).strip()
+    return name[:255] or "document.pdf"
 
 
 def _mark_document_failed(doc_id: str, reason: str) -> None:
@@ -90,26 +93,6 @@ def _index_document_background(
     except Exception as error:
         logger.exception("Document indexing failed for doc_id=%s", doc_id)
         _mark_document_failed(doc_id, str(error))
-
-
-def _reject_superseded_session_documents(
-    db: DBSession,
-    *,
-    session_id: str,
-    active_doc_id: str,
-) -> None:
-    old_documents = (
-        db.query(StudentDocument)
-        .filter(
-            StudentDocument.session_id == session_id,
-            StudentDocument.doc_id != active_doc_id,
-        )
-        .all()
-    )
-
-    for document in old_documents:
-        document.indexing_status = INDEX_STATUS_FAILED
-        document.failure_reason = "Superseded by a newer session document upload."
 
 
 def _assert_pdf_signature(file_path: Path) -> None:
@@ -187,11 +170,6 @@ async def upload_document(
         indexing_status=INDEX_STATUS_PENDING,
     )
     db.add(document)
-    _reject_superseded_session_documents(
-        db,
-        session_id=session_id,
-        active_doc_id=doc_id,
-    )
     db.commit()
 
     background_tasks.add_task(
@@ -217,27 +195,38 @@ def document_status(
     _access_context: dict = Depends(document_access_gate_query),
     db: DBSession = Depends(get_db),
 ) -> dict:
-    document = (
+    documents = (
         db.query(StudentDocument)
         .filter(
             StudentDocument.session_id == session_id,
         )
-        .order_by(StudentDocument.uploaded_at.desc())
-        .first()
+        .order_by(StudentDocument.uploaded_at.asc(), StudentDocument.doc_id.asc())
+        .all()
     )
 
-    if not document:
+    if not documents:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="No uploaded document found for this session",
         )
 
+    newest_document = documents[-1]
+    document_items = [
+        {
+            "doc_id": document.doc_id,
+            "original_filename": document.original_filename,
+            "indexing_status": _public_indexing_status(document.indexing_status),
+            "failure_reason": document.failure_reason,
+        }
+        for document in documents
+    ]
     return {
-        "doc_id": document.doc_id,
+        "doc_id": newest_document.doc_id,
         "session_id": session_id,
-        "indexing_status": _public_indexing_status(document.indexing_status),
-        "original_filename": document.original_filename,
-        "failure_reason": document.failure_reason,
+        "indexing_status": _public_indexing_status(newest_document.indexing_status),
+        "original_filename": newest_document.original_filename,
+        "failure_reason": newest_document.failure_reason,
+        "documents": document_items,
     }
 
 

@@ -92,6 +92,7 @@ export default function DocumentVerificationPanel({ sessionId, studentId }) {
               passage_text={result.passage_text}
               rank={result.rank}
               section_label={result.section_label}
+              source_filename={result.source_filename}
             />
           ))}
         </div>
