@@ -69,9 +69,50 @@ function getStudentName(student) {
   return student?.student_name ?? student?.name ?? student?.studentName ?? 'Selected student'
 }
 
+function getStudentIdFromSummary(student) {
+  return student?.student_id ?? student?.id ?? student?.studentId ?? null
+}
+
+function buildInitialConsolidationView(sessionId, summaryData, fallbackStudentId) {
+  const students = Array.isArray(summaryData?.students) ? summaryData.students : []
+  if (students.length === 0) {
+    return null
+  }
+
+  const targetStudent = students.find(
+    (student) => String(getStudentIdFromSummary(student)) === String(fallbackStudentId),
+  ) ?? students[0]
+
+  if (!targetStudent) {
+    return null
+  }
+
+  const criteria = (targetStudent.criteria ?? []).map((criterion) => ({
+    criterion: criterion.criterion_name,
+    scores: (criterion.panelist_scores ?? []).map((score) => ({
+      panelist_id: score.panelist_id,
+      final_score: score.final_score ?? null,
+      suggestion_score: score.suggestion_score ?? null,
+      override_flag: score.override_flag ?? false,
+      submission_state: score.submission_state,
+      panelist_name: score.panelist_name,
+    })),
+  }))
+
+  return {
+    session_id: sessionId,
+    student_id: getStudentIdFromSummary(targetStudent),
+    submission_count: targetStudent.submission_count ?? 0,
+    total_panelists: targetStudent.total_panelists ?? 0,
+    criteria,
+  }
+}
+
 function ScoreConsolidationDashboard({ sessionId, students = [] }) {
   const [consolidationView, setConsolidationView] = useState(null)
   const [assignedPanelists, setAssignedPanelists] = useState([])
+  const [summaryStudents, setSummaryStudents] = useState([])
+  const [initialLoadError, setInitialLoadError] = useState(null)
   const [submissionError, setSubmissionError] = useState(null)
   const [wsStatus, setWsStatus] = useState('connecting')
 
@@ -82,9 +123,11 @@ function ScoreConsolidationDashboard({ sessionId, students = [] }) {
   const closedByUnmountRef = useRef(false)
   const reconnectScheduledRef = useRef(false)
 
+  const effectiveStudents = students.length > 0 ? students : summaryStudents
+
   const activeStudent = useMemo(() => {
     if (consolidationView?.student_id) {
-      const matchingStudent = students.find(
+      const matchingStudent = effectiveStudents.find(
         (student) => String(getStudentId(student)) === String(consolidationView.student_id),
       )
 
@@ -93,8 +136,8 @@ function ScoreConsolidationDashboard({ sessionId, students = [] }) {
       }
     }
 
-    return students.find((student) => student.status === 'active') ?? students[0] ?? null
-  }, [consolidationView, students])
+    return effectiveStudents.find((student) => student.status === 'active') ?? effectiveStudents[0] ?? null
+  }, [consolidationView, effectiveStudents])
 
   const activeStudentName = getStudentName(activeStudent)
   const panelists = useMemo(() => {
@@ -175,6 +218,35 @@ function ScoreConsolidationDashboard({ sessionId, students = [] }) {
     api.get(`/api/sessions/${sessionId}/panelists`)
       .then((res) => setAssignedPanelists(res.data.panelists ?? []))
       .catch(() => {})
+
+    api.get(`/api/reports/sessions/${sessionId}/summary`)
+      .then((res) => {
+        const summary = res.data ?? {}
+        const nextSummaryStudents = Array.isArray(summary.students) ? summary.students : []
+        const nextStudentId = nextSummaryStudents[0]?.student_id ?? null
+
+        setSummaryStudents(
+          nextSummaryStudents.map((student) => ({
+            student_id: getStudentIdFromSummary(student),
+            student_name: student.name,
+            status: student.submission_state === 'Submitted' ? 'active' : 'pending',
+          })),
+        )
+
+        const hydratedView = buildInitialConsolidationView(sessionId, summary, nextStudentId)
+        if (hydratedView) {
+          setConsolidationView(hydratedView)
+          setInitialLoadError(null)
+        } else {
+          setConsolidationView(null)
+          setInitialLoadError('No persisted score data found for this session.')
+        }
+      })
+      .catch(() => {
+        setSummaryStudents([])
+        setConsolidationView(null)
+        setInitialLoadError('Could not load the persisted session summary.')
+      })
   }, [sessionId])
 
   useEffect(() => {
@@ -258,7 +330,7 @@ function ScoreConsolidationDashboard({ sessionId, students = [] }) {
             </h2>
           </div>
           <nav className="space-y-1" aria-label="Students in session">
-            {students.map((student) => {
+            {effectiveStudents.map((student) => {
               const studentId = getStudentId(student)
               const isActive =
                 student.status === 'active' ||
@@ -302,7 +374,11 @@ function ScoreConsolidationDashboard({ sessionId, students = [] }) {
             />
           </div>
 
-          {assignedPanelists.length === 0 && consolidationView === null ? (
+          {initialLoadError && consolidationView === null && assignedPanelists.length === 0 ? (
+            <div className="flex flex-1 items-center justify-center rounded-lg border border-red-200 bg-red-50 p-4 text-sm font-medium text-red-700">
+              {initialLoadError}
+            </div>
+          ) : assignedPanelists.length === 0 && consolidationView === null ? (
             <div className="flex flex-1 items-center justify-center rounded-lg border border-[#D5D3CC] bg-white p-4 text-sm font-medium text-[#245f48]/65">
               Waiting for score submissions...
             </div>
