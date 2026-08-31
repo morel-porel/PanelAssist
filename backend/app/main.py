@@ -1,20 +1,31 @@
+import os
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from app.api.routes import auth  # ADD THIS
-from app.api.routes import stream # ADD from Task 2.1
-from app.api.routes import scores # ADD from Task 4.1
-from app.api.routes import documents
-from app.api.routes import consolidation_ws
-from app.api.routes import sessions
+
 from app.api.routes import admin
-from app.api.routes import rubrics
+from app.api.routes import auth  # ADD THIS
+from app.api.routes import consolidation_ws
+from app.api.routes import documents
 from app.api.routes import reports
+from app.api.routes import rubrics
+from app.api.routes import scores  # ADD from Task 4.1
+from app.api.routes import sessions
+from app.api.routes import stream  # ADD from Task 2.1
+
+
+def _allowed_origins() -> list[str]:
+    raw = os.getenv("ALLOWED_ORIGINS", "")
+    if raw:
+        return [origin.strip() for origin in raw.split(",") if origin.strip()]
+    return ["http://localhost:5173", "http://127.0.0.1:5173"]
+
 
 app = FastAPI(title="PanelAssist API", version="1.0.0")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_origins=_allowed_origins(),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
