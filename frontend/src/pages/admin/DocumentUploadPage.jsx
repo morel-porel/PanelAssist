@@ -177,10 +177,10 @@ export default function DocumentUploadPage() {
               Admin
             </p>
             <h1 className="mt-1 text-2xl font-semibold text-[#245f48]">
-              Upload session document
+              Upload session documents
             </h1>
             <p className="mt-1 text-sm text-[#245f48]/70">
-              This document will be shared across the entire defense session.
+              Each document will be shared across the entire defense session.
             </p>
           </header>
 

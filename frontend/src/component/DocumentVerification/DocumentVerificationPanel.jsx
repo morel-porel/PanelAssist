@@ -63,7 +63,7 @@ export default function DocumentVerificationPanel({ sessionId, studentId }) {
       <div style={styles.headerGroup}>
         <h2 style={styles.title}>Manual verification query</h2>
         <p style={styles.subtitle}>
-          Type a keyword or phrase to search the indexed document
+          Type a keyword or phrase to search the indexed session documents
         </p>
       </div>
 

@@ -75,7 +75,7 @@ function getDocumentQueryErrorMessage(status) {
   }
 
   if (status === 422) {
-    return 'No indexed document found for this session. Ensure the document has been uploaded and indexed before the session begins.'
+    return 'No indexed documents found for this session. Ensure at least one document has been uploaded and indexed before the session begins.'
   }
 
   return GENERIC_ERROR_MESSAGE
