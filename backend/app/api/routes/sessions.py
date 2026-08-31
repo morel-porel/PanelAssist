@@ -31,17 +31,21 @@ def _readiness(session, db: DBSession, repo: SessionRepository) -> dict:
         .all()
     )
     rubric_config = repo.resolve_rubric_config(session.rubric_id)
-    latest_document = (
+    documents = (
         db.query(StudentDocument)
         .filter(StudentDocument.session_id == session.session_id)
-        .order_by(StudentDocument.uploaded_at.desc())
-        .first()
+        .order_by(StudentDocument.uploaded_at.asc(), StudentDocument.doc_id.asc())
+        .all()
     )
     checks = {
         "panelists_assigned": len(panelist_rows) > 0,
         "rubric_valid": repo.is_rubric_usable(rubric_config),
-        "document_ready": bool(
-            latest_document and latest_document.indexing_status == INDEX_STATUS_READY
+        # Preserve the original gate: a session needs an indexed evidence
+        # document. Additional pending/failed uploads remain visible but do not
+        # invalidate an already-ready document.
+        "document_ready": any(
+            document.indexing_status == INDEX_STATUS_READY
+            for document in documents
         ),
     }
     students = (
@@ -63,6 +67,15 @@ def _readiness(session, db: DBSession, repo: SessionRepository) -> dict:
                 "defense_order": student.defense_order,
             }
             for student in students
+        ],
+        "documents": [
+            {
+                "doc_id": document.doc_id,
+                "filename": document.original_filename,
+                "indexing_status": document.indexing_status,
+                "failure_reason": document.failure_reason,
+            }
+            for document in documents
         ],
     }
 

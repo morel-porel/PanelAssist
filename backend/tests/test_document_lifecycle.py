@@ -1,21 +1,22 @@
+import asyncio
 import json
 import sys
 import tempfile
 import unittest
 from datetime import datetime, timedelta
+from io import BytesIO
 from pathlib import Path
 from unittest.mock import Mock, patch
 
 import numpy as np
-from fastapi import HTTPException
+from fastapi import BackgroundTasks, HTTPException, UploadFile
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.db.database import Base
-from app.api.routes.documents import _reject_superseded_session_documents
-from app.api.routes.documents import manual_query
+from app.api.routes.documents import _safe_filename, document_status, manual_query, upload_document
 from app.models.document import DocumentChunk, StudentDocument
 from app.schemas.documents import ManualQueryRequest
 from app.services.document_indexing import (
@@ -57,37 +58,43 @@ class DocumentLifecycleTests(unittest.TestCase):
         self.engine.dispose()
         self.temp_dir.cleanup()
 
-    def test_delayed_superseded_task_does_not_resurrect_document(self):
-        document = self._document("document-a", INDEX_STATUS_PENDING)
-        replacement = self._document("document-b", INDEX_STATUS_PENDING)
-        _reject_superseded_session_documents(
-            self.db,
-            session_id="session-1",
-            active_doc_id=replacement.doc_id,
-        )
-        self.db.commit()
-        service = DocumentIndexingService(self.db, index_root=self.temp_dir.name)
-
-        with patch.object(service, "extract_pdf_text") as extract_pdf_text:
-            result = service.index_pdf(
-                pdf_path="document-a.pdf",
-                session_id="session-1",
-                doc_id=document.doc_id,
+    def test_two_uploads_create_independent_rows_and_paths(self):
+        upload_root = Path(self.temp_dir.name) / "uploads"
+        with patch("app.api.routes.documents.UPLOAD_ROOT", upload_root):
+            first = asyncio.run(
+                upload_document(
+                    background_tasks=BackgroundTasks(),
+                    file=UploadFile(filename="paper.pdf", file=BytesIO(b"%PDF-demo-a")),
+                    session_id="session-1",
+                    _access_context={"session_id": "session-1"},
+                    db=self.db,
+                )
+            )
+            second = asyncio.run(
+                upload_document(
+                    background_tasks=BackgroundTasks(),
+                    file=UploadFile(filename="paper.pdf", file=BytesIO(b"%PDF-demo-b")),
+                    session_id="session-1",
+                    _access_context={"session_id": "session-1"},
+                    db=self.db,
+                )
             )
 
-        self.db.refresh(document)
-        self.assertIsNone(result)
-        self.assertEqual(document.indexing_status, INDEX_STATUS_FAILED)
-        extract_pdf_text.assert_not_called()
+        documents = self.db.query(StudentDocument).order_by(StudentDocument.uploaded_at).all()
+        self.assertEqual(len(documents), 2)
+        self.assertNotEqual(first["doc_id"], second["doc_id"])
+        self.assertNotEqual(documents[0].file_path, documents[1].file_path)
+        self.assertEqual([document.original_filename for document in documents], ["paper.pdf", "paper.pdf"])
+        self.assertTrue(all(document.indexing_status == INDEX_STATUS_PENDING for document in documents))
 
-    def test_only_current_pending_document_can_become_ready(self):
-        superseded_document = self._document("document-a", INDEX_STATUS_READY)
-        current_document = self._document("document-b", INDEX_STATUS_PENDING)
-        _reject_superseded_session_documents(
-            self.db,
-            session_id="session-1",
-            active_doc_id=current_document.doc_id,
-        )
+    def test_filename_is_readable_but_cannot_supply_a_storage_path(self):
+        self.assertEqual(_safe_filename("../../Research Paper.pdf"), "Research Paper.pdf")
+        self.assertEqual(_safe_filename(r"C:\\private\\Appendix.pdf"), "Appendix.pdf")
+
+    def test_indexing_second_document_preserves_first_document(self):
+        first_document = self._document("document-a", INDEX_STATUS_READY)
+        self._chunk(first_document, "First document content")
+        second_document = self._document("document-b", INDEX_STATUS_PENDING)
         self.db.commit()
         service = DocumentIndexingService(self.db, index_root=self.temp_dir.name)
 
@@ -95,12 +102,12 @@ class DocumentLifecycleTests(unittest.TestCase):
             patch.object(
                 service,
                 "extract_pdf_text",
-                return_value=[ExtractedPage(page_number=1, text="Current document")],
+                return_value=[ExtractedPage(page_number=1, text="Second document")],
             ),
             patch.object(
                 service,
                 "chunk_pages",
-                return_value=[TextChunk("Current document", 1, None, 0)],
+                return_value=[TextChunk("Second document", 1, None, 0)],
             ),
             patch.object(
                 service,
@@ -111,7 +118,7 @@ class DocumentLifecycleTests(unittest.TestCase):
             result = service.index_pdf(
                 pdf_path="document-b.pdf",
                 session_id="session-1",
-                doc_id=current_document.doc_id,
+                doc_id=second_document.doc_id,
             )
 
         ready_documents = (
@@ -119,30 +126,91 @@ class DocumentLifecycleTests(unittest.TestCase):
             .filter(StudentDocument.indexing_status == INDEX_STATUS_READY)
             .all()
         )
-        self.db.refresh(superseded_document)
-        self.assertEqual(result.doc_id, current_document.doc_id)
-        self.assertEqual(superseded_document.indexing_status, INDEX_STATUS_FAILED)
-        self.assertEqual([document.doc_id for document in ready_documents], ["document-b"])
+        self.db.refresh(first_document)
+        self.assertEqual(result.doc_id, second_document.doc_id)
+        self.assertEqual(first_document.indexing_status, INDEX_STATUS_READY)
+        self.assertEqual(
+            [document.doc_id for document in ready_documents],
+            ["document-a", "document-b"],
+        )
 
-    def test_older_upload_cannot_become_ready_after_newer_upload_exists(self):
+    def test_pending_documents_can_become_ready_independently(self):
         older_document = self._document("document-a", INDEX_STATUS_PENDING)
-        newer_document = self._document("document-b", INDEX_STATUS_PENDING)
-        older_document.uploaded_at = datetime.utcnow() - timedelta(seconds=1)
-        newer_document.uploaded_at = datetime.utcnow()
+        self._document("document-b", INDEX_STATUS_PENDING)
         self.db.commit()
         service = DocumentIndexingService(self.db, index_root=self.temp_dir.name)
 
         transitioned = service._mark_ready_if_pending(older_document.doc_id)
 
         self.db.refresh(older_document)
-        self.assertFalse(transitioned)
-        self.assertEqual(older_document.indexing_status, INDEX_STATUS_FAILED)
+        self.assertTrue(transitioned)
+        self.assertEqual(older_document.indexing_status, INDEX_STATUS_READY)
+
+    def test_status_returns_every_document_with_independent_state(self):
+        ready = self._document("ready", INDEX_STATUS_READY)
+        failed = self._document("failed", INDEX_STATUS_FAILED)
+        ready.uploaded_at = datetime.utcnow() - timedelta(seconds=1)
+        failed.uploaded_at = datetime.utcnow()
+        failed.failure_reason = "Unreadable PDF"
+        self.db.commit()
+
+        result = document_status(
+            session_id="session-1",
+            _access_context={"session_id": "session-1"},
+            db=self.db,
+        )
+
+        self.assertEqual(result["doc_id"], "failed")
+        self.assertEqual(
+            [(item["doc_id"], item["indexing_status"]) for item in result["documents"]],
+            [("ready", "ready"), ("failed", "failed")],
+        )
+        self.assertNotIn("file_path", result)
+        self.assertTrue(all("file_path" not in item for item in result["documents"]))
+
+    def test_lexical_retrieval_spans_ready_documents_with_source_names(self):
+        first = self._document("document-a", INDEX_STATUS_READY)
+        second = self._document("document-b", INDEX_STATUS_READY)
+        first.original_filename = "main-paper.pdf"
+        second.original_filename = "appendix.pdf"
+        self._chunk(first, "sharedphrase alpha-only")
+        self._chunk(second, "sharedphrase beta-only")
+        self.db.commit()
+        engine = SemanticRetrievalEngine(self.db)
+
+        mixed = engine._lexical_fallback(
+            query_text="sharedphrase",
+            session_id="session-1",
+            seen_chunk_ids=set(),
+            starting_rank=1,
+            limit=3,
+        )
+        alpha = engine._lexical_fallback(
+            query_text="alpha-only",
+            session_id="session-1",
+            seen_chunk_ids=set(),
+            starting_rank=1,
+            limit=3,
+        )
+        beta = engine._lexical_fallback(
+            query_text="beta-only",
+            session_id="session-1",
+            seen_chunk_ids=set(),
+            starting_rank=1,
+            limit=3,
+        )
+
+        self.assertEqual({result.source_filename for result in mixed}, {"main-paper.pdf", "appendix.pdf"})
+        self.assertEqual(alpha[0].source_filename, "main-paper.pdf")
+        self.assertEqual(beta[0].source_filename, "appendix.pdf")
 
     def test_pending_and_failed_documents_are_excluded_from_published_index(self):
         ready_document = self._document("ready", INDEX_STATUS_READY)
+        second_ready_document = self._document("second-ready", INDEX_STATUS_READY)
         pending_document = self._document("pending", INDEX_STATUS_PENDING)
         failed_document = self._document("failed", INDEX_STATUS_FAILED)
         self._chunk(ready_document, "ready content")
+        self._chunk(second_ready_document, "second ready content")
         self._chunk(pending_document, "pending content")
         self._chunk(failed_document, "failed content")
         self.db.commit()
@@ -152,15 +220,43 @@ class DocumentLifecycleTests(unittest.TestCase):
             patch.object(
                 service,
                 "_embed_texts",
-                return_value=np.array([[1.0, 0.0]], dtype="float32"),
+                return_value=np.array([[1.0, 0.0], [0.0, 1.0]], dtype="float32"),
             ) as embed_texts,
             patch.dict(sys.modules, {"faiss": FakeFaiss}),
         ):
             _, metadata_path = service.rebuild_session_index("session-1")
 
-        self.assertEqual(embed_texts.call_args.args[0], ["ready content"])
+        self.assertEqual(
+            set(embed_texts.call_args.args[0]),
+            {"ready content", "second ready content"},
+        )
         metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
-        self.assertEqual([item["doc_id"] for item in metadata], ["ready"])
+        self.assertEqual(
+            {item["doc_id"] for item in metadata},
+            {"ready", "second-ready"},
+        )
+        self.assertTrue(all(item["source_filename"].endswith(".pdf") for item in metadata))
+
+    def test_failed_second_index_does_not_change_ready_first_document(self):
+        first = self._document("document-a", INDEX_STATUS_READY)
+        first_chunk = self._chunk(first, "Existing retrievable content")
+        second = self._document("document-b", INDEX_STATUS_PENDING)
+        self.db.commit()
+        service = DocumentIndexingService(self.db, index_root=self.temp_dir.name)
+
+        with patch.object(service, "extract_pdf_text", side_effect=ValueError("Unreadable PDF")):
+            with self.assertRaisesRegex(ValueError, "Unreadable PDF"):
+                service.index_pdf(
+                    pdf_path="document-b.pdf",
+                    session_id="session-1",
+                    doc_id=second.doc_id,
+                )
+
+        self.db.refresh(first)
+        self.db.refresh(second)
+        self.assertEqual(first.indexing_status, INDEX_STATUS_READY)
+        self.assertEqual(second.indexing_status, INDEX_STATUS_FAILED)
+        self.assertEqual(self.db.get(DocumentChunk, first_chunk.chunk_id).text, "Existing retrievable content")
 
     def test_vector_results_skip_non_ready_or_wrong_session_chunks(self):
         ready_document = self._document("ready", INDEX_STATUS_READY)

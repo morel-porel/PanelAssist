@@ -45,6 +45,13 @@ class ReadinessStudent(BaseModel):
     defense_order: int
 
 
+class ReadinessDocument(BaseModel):
+    doc_id: str
+    filename: str
+    indexing_status: str
+    failure_reason: str | None
+
+
 class SessionReadinessResponse(BaseModel):
     session_id: str
     title: str
@@ -52,6 +59,7 @@ class SessionReadinessResponse(BaseModel):
     ready: bool
     checks: ReadinessChecks
     student_list: list[ReadinessStudent]
+    documents: list[ReadinessDocument]
 
 
 class SessionStateResponse(BaseModel):

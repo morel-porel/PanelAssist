@@ -21,6 +21,7 @@ export default function DocumentUploadPage() {
   const [sessionId, setSessionId] = useState(querySessionId ?? storeSessionId ?? '')
   const [selectedFile, setSelectedFile] = useState(null)
   const [status, setStatus] = useState('idle')
+  const [documents, setDocuments] = useState([])
   const [errorMessage, setErrorMessage] = useState('')
   const pollTimerRef = useRef(null)
   const pollStatusRef = useRef(null)
@@ -54,18 +55,14 @@ export default function DocumentUploadPage() {
         },
       })
 
-      const nextStatus = response.data?.indexing_status
+      const nextDocuments = Array.isArray(response.data?.documents)
+        ? response.data.documents
+        : [response.data].filter((document) => document?.doc_id)
+      setDocuments(nextDocuments)
 
-      if (nextStatus === 'ready') {
+      if (!nextDocuments.some((document) => document.indexing_status === 'pending')) {
         stopPolling()
-        setStatus('ready')
-        return
-      }
-
-      if (nextStatus === 'failed') {
-        updateError(
-          response.data?.failure_reason ?? 'Upload failed, please try again',
-        )
+        setStatus(nextDocuments.some((document) => document.indexing_status === 'ready') ? 'ready' : 'idle')
         return
       }
 
@@ -74,6 +71,13 @@ export default function DocumentUploadPage() {
         pollStatusRef.current?.(targetSessionId)
       }, 2000)
     } catch (error) {
+      if (error?.response?.status === 404) {
+        stopPolling()
+        setDocuments([])
+        setStatus('idle')
+        setErrorMessage('')
+        return
+      }
       updateError(getErrorMessage(error, 'Upload failed, please try again'))
     }
   }, [stopPolling, updateError])
@@ -132,12 +136,22 @@ export default function DocumentUploadPage() {
     try {
       setStatus('uploading')
 
-      await api.post('/api/documents/upload', formData, {
+      const response = await api.post('/api/documents/upload', formData, {
         headers: {
           'Content-Type': 'multipart/form-data',
         },
       })
 
+      setDocuments((currentDocuments) => [
+        ...currentDocuments,
+        {
+          doc_id: response.data.doc_id,
+          original_filename: response.data.original_filename,
+          indexing_status: response.data.indexing_status,
+          failure_reason: null,
+        },
+      ])
+      setSelectedFile(null)
       setStatus('indexing')
       pollTimerRef.current = setTimeout(() => {
         pollStatus(trimmedSessionId)
@@ -163,10 +177,10 @@ export default function DocumentUploadPage() {
               Admin
             </p>
             <h1 className="mt-1 text-2xl font-semibold text-[#245f48]">
-              Upload session document
+              Upload session documents
             </h1>
             <p className="mt-1 text-sm text-[#245f48]/70">
-              This document will be shared across the entire defense session.
+              Each document will be shared across the entire defense session.
             </p>
           </header>
 
@@ -232,6 +246,58 @@ export default function DocumentUploadPage() {
                   </Link>
                 </div>
             ) : null}
+          </section>
+
+          <section className="rounded-lg border border-[#D5D3CC] bg-white p-5">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-[#2E7D5E]">
+                  Session documents
+                </p>
+                <p className="mt-1 text-sm text-[#245f48]/70">
+                  Every upload keeps its own indexing state and source identity.
+                </p>
+              </div>
+              <span className="rounded-full border border-[#D5D3CC] bg-[#F0EFEA] px-3 py-1 text-xs font-semibold">
+                {documents.length} file{documents.length === 1 ? '' : 's'}
+              </span>
+            </div>
+
+            <div className="mt-4 space-y-2">
+              {documents.length === 0 ? (
+                <p className="rounded-md border border-dashed border-[#D5D3CC] px-3 py-4 text-sm text-[#245f48]/65">
+                  No documents uploaded for this session yet.
+                </p>
+              ) : documents.map((document) => {
+                const ready = document.indexing_status === 'ready'
+                const failed = document.indexing_status === 'failed'
+                return (
+                  <div
+                    className="flex items-start justify-between gap-4 rounded-md border border-[#D5D3CC] bg-[#F0EFEA] px-3 py-3"
+                    key={document.doc_id}
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-[#245f48]">
+                        {document.original_filename}
+                      </p>
+                      {failed && document.failure_reason ? (
+                        <p className="mt-1 text-xs text-red-700">{document.failure_reason}</p>
+                      ) : null}
+                    </div>
+                    <span className={[
+                      'shrink-0 rounded-full border px-3 py-1 text-xs font-semibold',
+                      ready
+                        ? 'border-[#2E7D5E]/30 bg-[#2E7D5E]/10 text-[#2E7D5E]'
+                        : failed
+                          ? 'border-red-200 bg-red-50 text-red-700'
+                          : 'border-amber-200 bg-amber-50 text-amber-800',
+                    ].join(' ')}>
+                      {ready ? 'Ready' : failed ? 'Failed' : 'Pending'}
+                    </span>
+                  </div>
+                )
+              })}
+            </div>
           </section>
         </div>
       </div>

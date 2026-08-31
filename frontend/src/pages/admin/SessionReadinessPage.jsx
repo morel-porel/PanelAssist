@@ -84,10 +84,16 @@ export default function SessionReadinessPage() {
   )
 
   const rubricName = session?.rubric_name ?? 'Default defense rubric'
-  const documentReady = documentStatus?.indexing_status === 'ready'
-  const documentFailed = documentStatus?.indexing_status === 'failed'
-  const documentMissing = documentStatus?.indexing_status === 'missing'
-  const documentPending = documentStatus?.indexing_status === 'pending'
+  const documents = Array.isArray(documentStatus?.documents)
+    ? documentStatus.documents
+    : Array.isArray(readiness?.documents)
+      ? readiness.documents.map((document) => ({
+          ...document,
+          original_filename: document.filename,
+        }))
+      : []
+  const documentFailed = documents.some((document) => document.indexing_status === 'failed')
+  const documentMissing = documentStatus?.indexing_status === 'missing' || documents.length === 0
   const sessionReady = Boolean(readiness?.ready)
   const sessionStatus = readiness?.status ?? session?.status ?? 'Unavailable'
   const uploadLink = `/admin/upload?session_id=${sessionId}`
@@ -145,12 +151,14 @@ export default function SessionReadinessPage() {
       const response = await api.get('/api/documents/status', {
         params: { session_id: sessionId },
       })
-      const nextStatus = response.data?.indexing_status
+      const nextDocuments = Array.isArray(response.data?.documents)
+        ? response.data.documents
+        : [response.data].filter((document) => document?.doc_id)
 
       setDocumentStatus(response.data)
       await loadReadiness()
 
-      if (nextStatus === 'pending') {
+      if (nextDocuments.some((document) => document.indexing_status === 'pending')) {
         documentPollTimerRef.current = window.setTimeout(() => {
           loadDocumentStatusRef.current?.(true)
         }, 3000)
@@ -240,49 +248,35 @@ export default function SessionReadinessPage() {
       )
     }
 
-    if (documentPending) {
+    if (documents.length > 0) {
       return (
-        <>
-          <span className="text-xs text-[#245f48]/60">
-            <span className="mr-2 inline-block h-3 w-3 animate-spin rounded-full border-2 border-[#2E7D5E] border-t-transparent" />
-            Indexing in progress...
-          </span>
-          <br />
-          <span className="mt-0.5 text-xs text-[#245f48]/70">
-            {documentStatus?.original_filename}
-          </span>
-        </>
-      )
-    }
-
-    if (documentReady) {
-      return (
-        <>
-          <span className="text-xs font-semibold text-[#2E7D5E]">
-            Document ready ✓
-          </span>
-          <br />
-          <span className="mt-0.5 text-xs text-[#245f48]/70">
-            {documentStatus?.original_filename}
-          </span>
-        </>
-      )
-    }
-
-    if (documentFailed) {
-      return (
-        <>
-          <span className="text-xs font-semibold text-red-700">
-            Indexing failed — {documentStatus?.failure_reason || 'Please re-upload the document'}
-          </span>
-          <br />
-          <span className="mt-0.5 text-xs text-[#245f48]/70">
-            {documentStatus?.original_filename}
-          </span>{' '}
+        <div className="mt-2 space-y-2">
+          {documents.map((document) => {
+            const ready = document.indexing_status === 'ready'
+            const failed = document.indexing_status === 'failed'
+            return (
+              <div className="flex items-start justify-between gap-3" key={document.doc_id}>
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-semibold text-[#245f48]">
+                    {document.original_filename ?? document.filename}
+                  </p>
+                  {failed && document.failure_reason ? (
+                    <p className="text-xs text-red-700">{document.failure_reason}</p>
+                  ) : null}
+                </div>
+                <span className={[
+                  'shrink-0 text-xs font-semibold',
+                  ready ? 'text-[#2E7D5E]' : failed ? 'text-red-700' : 'text-amber-700',
+                ].join(' ')}>
+                  {ready ? '✓ Ready' : failed ? '✗ Failed' : '⏳ Pending'}
+                </span>
+              </div>
+            )
+          })}
           <Link className="text-xs font-semibold text-[#2E7D5E] underline" to={uploadLink}>
-            Re-upload document
+            Upload another document
           </Link>
-        </>
+        </div>
       )
     }
 
@@ -371,7 +365,10 @@ export default function SessionReadinessPage() {
               description={documentDescription}
               ready={Boolean(readiness?.checks?.document_ready)}
               title="Document indexed"
-              warning={documentFailed || documentMissing || Boolean(documentError)}
+              warning={
+                !readiness?.checks?.document_ready &&
+                (documentFailed || documentMissing || Boolean(documentError))
+              }
             />
           </div>
         </section>

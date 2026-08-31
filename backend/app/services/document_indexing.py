@@ -267,20 +267,6 @@ class DocumentIndexingService:
         if not document or document.indexing_status != INDEX_STATUS_PENDING:
             return False
 
-        newer_document_exists = (
-            self.db.query(StudentDocument)
-            .filter(
-                StudentDocument.session_id == document.session_id,
-                StudentDocument.uploaded_at > document.uploaded_at,
-            )
-            .first()
-        )
-        if newer_document_exists:
-            document.indexing_status = INDEX_STATUS_FAILED
-            document.failure_reason = "Superseded by a newer session document upload."
-            self.db.commit()
-            return False
-
         updated_rows = (
             self.db.query(StudentDocument)
             .filter(
