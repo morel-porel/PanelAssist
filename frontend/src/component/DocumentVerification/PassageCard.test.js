@@ -16,3 +16,9 @@ test('passage card renders the public source filename', () => {
   assert.match(cardSource, /Source: \{source_filename/)
   assert.doesNotMatch(cardSource, /file_path/)
 })
+
+test('passage card labels DOCX locations as sections/paragraphs, not pages', () => {
+  assert.match(cardSource, /isDocx/)
+  assert.match(cardSource, /endsWith\('\.docx'\)/)
+  assert.doesNotMatch(cardSource, /Section \{section_label\}, p\. \{page_number\}/)
+})

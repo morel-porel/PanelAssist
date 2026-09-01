@@ -68,40 +68,55 @@ def _mark_document_failed(doc_id: str, reason: str) -> None:
         db.commit()
 
 
-def _index_document_background(
-    doc_id: str,
-    file_path: str,
-    session_id: str,
-    original_filename: str,
-) -> None:
+def _index_document_background(doc_id: str, file_path: str, session_id: str, original_filename: str) -> None:
     try:
-        if Path(file_path).suffix.lower() != ".pdf":
-            _mark_document_failed(
-                doc_id,
-                "Only PDF indexing is supported.",
-            )
-            return
+        extension = Path(file_path).suffix.lower()
 
         with SessionLocal() as db:
             service = DocumentIndexingService(db)
-            service.index_pdf(
-                pdf_path=file_path,
-                session_id=session_id,
-                doc_id=doc_id,
-                original_filename=original_filename,
-            )
-    except Exception as error:
+
+            if extension == ".pdf":
+                service.index_pdf(
+                    pdf_path=file_path,
+                    session_id=session_id,
+                    doc_id=doc_id,
+                    original_filename=original_filename,
+                )
+            elif extension == ".docx":
+                service.index_docx(
+                    docx_path=file_path,
+                    session_id=session_id,
+                    doc_id=doc_id,
+                    original_filename=original_filename,
+                )
+            else:
+                _mark_document_failed(
+                    doc_id,
+                    f"Unsupported file type '{extension}'. Only .pdf and .docx are supported.",
+                )
+    except Exception:
         logger.exception("Document indexing failed for doc_id=%s", doc_id)
-        _mark_document_failed(doc_id, str(error))
 
 
-def _assert_pdf_signature(file_path: Path) -> None:
+def _assert_valid_file_signature(file_path: Path) -> None:
+    extension = file_path.suffix.lower()
+
     with file_path.open("rb") as uploaded_file:
-        if uploaded_file.read(5) != b"%PDF-":
+        header = uploaded_file.read(5)
+
+    if extension == ".pdf":
+        if header != b"%PDF-":
             file_path.unlink(missing_ok=True)
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Uploaded file is not a valid PDF",
+            )
+    elif extension == ".docx":
+        if header[:2] != b"PK":  # DOCX is a ZIP-based format
+            file_path.unlink(missing_ok=True)
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Uploaded file is not a valid DOCX",
             )
 
 
@@ -151,7 +166,7 @@ async def upload_document(
     if extension not in SUPPORTED_UPLOAD_EXTENSIONS:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Only PDF files are supported",
+            detail="Only PDF and DOCX files are supported",
         )
 
     doc_id = str(uuid.uuid4())
@@ -160,7 +175,7 @@ async def upload_document(
     stored_path = UPLOAD_ROOT / session_id / stored_filename
 
     await _save_upload(file, stored_path)
-    _assert_pdf_signature(stored_path)
+    _assert_valid_file_signature(stored_path)
 
     document = StudentDocument(
         doc_id=doc_id,

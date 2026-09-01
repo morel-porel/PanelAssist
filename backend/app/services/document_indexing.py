@@ -17,7 +17,7 @@ EMBEDDING_MODEL_NAME = "all-MiniLM-L6-v2"
 INDEX_STATUS_PENDING = "pending"
 INDEX_STATUS_READY = "ready"
 INDEX_STATUS_FAILED = "failed"
-SUPPORTED_UPLOAD_EXTENSIONS = {".pdf"}
+SUPPORTED_UPLOAD_EXTENSIONS = {".pdf", ".docx"} #added ".docx"
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 
 
@@ -115,7 +115,66 @@ class DocumentIndexingService:
                 document.failure_reason = str(error)
                 self.db.commit()
             raise
+    
+    def index_docx(
+        self,
+        *,
+        docx_path: Path | str,
+        session_id: str,
+        doc_id: str | None = None,
+        student_id: str | None = None,
+        original_filename: str | None = None,
+    ) -> DocumentIndexingResult | None:
+        docx_path = Path(docx_path)
+        document = self._get_or_create_document(
+            pdf_path=docx_path,  # reused helper — param name is generic (Path), works fine for docx too
+            session_id=session_id,
+            doc_id=doc_id,
+            student_id=student_id,
+            original_filename=original_filename,
+        )
 
+        if document.indexing_status != INDEX_STATUS_PENDING:
+            return None
+
+        try:
+            pages = self.extract_docx_text(docx_path)
+
+            if not self._is_pending(document.doc_id):
+                return None
+            chunks = self.chunk_pages(pages)
+
+            if not self._is_pending(document.doc_id):
+                return None
+            self._replace_document_chunks(document.doc_id, chunks)
+            self.db.commit()
+
+            if not self._mark_ready_if_pending(document.doc_id):
+                return None
+            faiss_index_path, faiss_metadata_path = self.rebuild_session_index(
+                session_id
+            )
+
+            document = self.db.get(StudentDocument, document.doc_id)
+            if not document or document.indexing_status != INDEX_STATUS_READY:
+                return None
+
+            return DocumentIndexingResult(
+                doc_id=document.doc_id,
+                chunks_indexed=len(chunks),
+                faiss_index_path=faiss_index_path,
+                faiss_metadata_path=faiss_metadata_path,
+                indexing_status=document.indexing_status,
+            )
+        except Exception as error:
+            self.db.rollback()
+            document = self.db.get(StudentDocument, document.doc_id)
+            if document:
+                document.indexing_status = INDEX_STATUS_FAILED
+                document.failure_reason = str(error)
+                self.db.commit()
+            raise
+            
     def extract_pdf_text(self, pdf_path: Path) -> list[ExtractedPage]:
         if pdf_path.suffix.lower() != ".pdf":
             raise ValueError(f"Expected a .pdf file, got {pdf_path}")
@@ -136,6 +195,53 @@ class DocumentIndexingService:
 
         if not pages:
             raise ValueError(f"No extractable text found in {pdf_path}")
+
+        return pages
+
+    def extract_docx_text(self, docx_path: Path) -> list[ExtractedPage]:
+        if docx_path.suffix.lower() != ".docx":
+            raise ValueError(f"Expected a .docx file, got {docx_path}")
+
+        try:
+            import docx
+        except ImportError as error:
+            raise RuntimeError(
+                "python-docx is required for DOCX extraction. Install dependency: python-docx"
+            ) from error
+
+        try:
+            document = docx.Document(docx_path)
+        except Exception as error:
+            raise ValueError(f"Could not read DOCX file {docx_path}: {error}") from error
+
+        pages: list[ExtractedPage] = []
+        current_section_lines: list[str] = []
+        pseudo_page_number = 1
+
+        def flush_section():
+            nonlocal pseudo_page_number
+            text = "\n".join(current_section_lines).strip()
+            if text:
+                pages.append(ExtractedPage(page_number=pseudo_page_number, text=text))
+                pseudo_page_number += 1
+
+        for paragraph in document.paragraphs:
+            text = paragraph.text.strip()
+            if not text:
+                continue
+
+            is_heading = paragraph.style is not None and paragraph.style.name.lower().startswith("heading")
+
+            if is_heading and current_section_lines:
+                flush_section()
+                current_section_lines = [text]
+            else:
+                current_section_lines.append(text)
+
+        flush_section()
+
+        if not pages:
+            raise ValueError(f"No extractable text found in {docx_path}")
 
         return pages
 
