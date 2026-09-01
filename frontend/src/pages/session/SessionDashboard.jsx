@@ -152,6 +152,7 @@ function SessionDashboard() {
   const [sessionActiveBanner, setSessionActiveBanner] = useState(false)
   const [closing, setClosing] = useState(false)
   const prevSessionStatusRef = useRef(null)
+  const sessionStatusPollRef = useRef(null)
 
   // submitAttempted lives here so both RubricScoringPanel (highlights) and
   // ScoreSubmitBar (fires the attempt) share the same flag.
@@ -215,6 +216,38 @@ function SessionDashboard() {
         error?.response?.data?.detail ?? 'Unable to load session status',
       ))
   }, [sessionId, setSessionStatus])
+
+  useEffect(() => {
+    const clearSessionStatusPoll = () => {
+      if (sessionStatusPollRef.current) {
+        window.clearInterval(sessionStatusPollRef.current)
+        sessionStatusPollRef.current = null
+      }
+    }
+
+    if (!sessionId || !getStoredToken() || sessionStatus === 'Active' || sessionStatus === 'Closed') {
+      clearSessionStatusPoll()
+      return undefined
+    }
+
+    sessionStatusPollRef.current = window.setInterval(async () => {
+      try {
+        const response = await api.get(`/api/sessions/${sessionId}/readiness`)
+        const nextStatus = response.data?.status ?? null
+        setSessionStatus(nextStatus)
+
+        if (nextStatus === 'Active' || nextStatus === 'Closed') {
+          clearSessionStatusPoll()
+        }
+      } catch {
+        // Keep polling; the initial load effect owns the visible error state.
+      }
+    }, 5000)
+
+    return () => {
+      clearSessionStatusPoll()
+    }
+  }, [sessionId, sessionStatus, setSessionStatus])
 
   useEffect(() => {
     const prevSessionStatus = prevSessionStatusRef.current
