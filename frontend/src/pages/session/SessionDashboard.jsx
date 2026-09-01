@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import api from '../../api/axios'
 import useSessionStore from '../../store/sessionStore'
@@ -149,7 +149,10 @@ function SessionDashboard() {
   const [audioCaptureEnabled, setAudioCaptureEnabled] = useState(false)
   const [audioStatus, setAudioStatus] = useState('Idle')
   const [sessionError, setSessionError] = useState('')
+  const [sessionActiveBanner, setSessionActiveBanner] = useState(false)
   const [closing, setClosing] = useState(false)
+  const prevSessionStatusRef = useRef(null)
+  const sessionStatusPollRef = useRef(null)
 
   // submitAttempted lives here so both RubricScoringPanel (highlights) and
   // ScoreSubmitBar (fires the attempt) share the same flag.
@@ -213,6 +216,58 @@ function SessionDashboard() {
         error?.response?.data?.detail ?? 'Unable to load session status',
       ))
   }, [sessionId, setSessionStatus])
+
+  useEffect(() => {
+    const clearSessionStatusPoll = () => {
+      if (sessionStatusPollRef.current) {
+        window.clearInterval(sessionStatusPollRef.current)
+        sessionStatusPollRef.current = null
+      }
+    }
+
+    if (!sessionId || !getStoredToken() || sessionStatus === 'Active' || sessionStatus === 'Closed') {
+      clearSessionStatusPoll()
+      return undefined
+    }
+
+    sessionStatusPollRef.current = window.setInterval(async () => {
+      try {
+        const response = await api.get(`/api/sessions/${sessionId}/readiness`)
+        const nextStatus = response.data?.status ?? null
+        setSessionStatus(nextStatus)
+
+        if (nextStatus === 'Active' || nextStatus === 'Closed') {
+          clearSessionStatusPoll()
+        }
+      } catch {
+        // Keep polling; the initial load effect owns the visible error state.
+      }
+    }, 5000)
+
+    return () => {
+      clearSessionStatusPoll()
+    }
+  }, [sessionId, sessionStatus, setSessionStatus])
+
+  useEffect(() => {
+    const prevSessionStatus = prevSessionStatusRef.current
+    let dismissTimer
+
+    if (prevSessionStatus !== null && prevSessionStatus !== 'Active' && sessionStatus === 'Active') {
+      setSessionActiveBanner(true)
+      dismissTimer = window.setTimeout(() => {
+        setSessionActiveBanner(false)
+      }, 5000)
+    }
+
+    prevSessionStatusRef.current = sessionStatus
+
+    return () => {
+      if (dismissTimer) {
+        window.clearTimeout(dismissTimer)
+      }
+    }
+  }, [sessionStatus])
 
   // ------------------------------------------------------------------
   // Microphone permission denied
@@ -506,6 +561,22 @@ function SessionDashboard() {
           </div>
         </div>
       </header>
+
+      {sessionActiveBanner && (
+        <div className="mx-6 mt-4 flex items-center justify-between rounded-lg border border-[#2E7D5E]/30 bg-[#2E7D5E]/10 px-4 py-3 text-sm font-semibold text-[#2E7D5E]">
+          <span>
+            Session is now Active — live transcript, scoring, and document verification are ready.
+          </span>
+          <button
+            aria-label="Dismiss active session notification"
+            className="ml-4 text-[#2E7D5E]/60 hover:text-[#2E7D5E]"
+            onClick={() => setSessionActiveBanner(false)}
+            type="button"
+          >
+            ×
+          </button>
+        </div>
+      )}
 
       {sessionError && (
         <div className="mx-6 mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
