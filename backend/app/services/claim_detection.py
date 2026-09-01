@@ -19,27 +19,36 @@ _NON_CLAIM_PHRASES = {
 }
 
 _CLAIM_SIGNALS = (
-    "achieved",
     "based on",
     "because",
     "compared",
-    "contained",
-    "contains",
     "dataset",
-    "demonstrates",
-    "improved",
-    "increased",
-    "performed",
-    "reduces",
-    "resulted",
-    "selected",
-    "shows",
-    "used",
     "we implemented",
     "we propose",
     "we selected",
     "we used",
 )
+
+_CLAIM_VERB_STEMS = (
+    "achiev",
+    "allow",
+    "contain",
+    "demonstrat",
+    "improv",
+    "increas",
+    "maintain",
+    "perform",
+    "reduc",
+    "result",
+    "select",
+    "show",
+    "use",
+)
+
+_NUMBER_WORDS = {
+    "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+    "hundred", "thousand", "million", "percent", "percentage",
+}
 
 
 def _normalize(text: str) -> str:
@@ -65,8 +74,14 @@ class ClaimDetectionService:
         ):
             return False
 
-        has_number = bool(re.search(r"\b\d+(?:\.\d+)?\b", normalized))
-        has_signal = any(signal in normalized for signal in _CLAIM_SIGNALS)
+        has_number = bool(re.search(r"\b\d+(?:\.\d+)?\b", normalized)) or bool(
+            _NUMBER_WORDS.intersection(words)
+        )
+        has_signal = any(signal in normalized for signal in _CLAIM_SIGNALS) or any(
+            word.startswith(stem)
+            for word in words
+            for stem in _CLAIM_VERB_STEMS
+        )
         has_comparison = any(
             phrase in normalized
             for phrase in ("more than", "less than", "better than", "higher than", "lower than")

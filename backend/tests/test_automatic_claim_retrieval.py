@@ -34,6 +34,20 @@ class ClaimDetectionTests(unittest.TestCase):
     def test_short_polite_turn_is_not_candidate(self):
         self.assertFalse(self.detector.is_claim_candidate("Thank you."))
 
+    def test_asr_inflection_and_spoken_number_still_trigger_claim(self):
+        self.assertTrue(
+            self.detector.is_claim_candidate(
+                "The drive to work use three forms of intelligence human, artificial and augmented intelligence."
+            )
+        )
+
+    def test_substantive_maintain_statement_is_candidate(self):
+        self.assertTrue(
+            self.detector.is_claim_candidate(
+                "A self-driving vehicle can maintain its lane and keep an appropriate distance from the vehicle ahead."
+            )
+        )
+
     def test_duplicate_claim_is_suppressed_per_student(self):
         claim = "Our dataset contained 2,000 respondents during the final evaluation."
         self.assertTrue(self.detector.should_trigger("session-a", "student-a", claim))
