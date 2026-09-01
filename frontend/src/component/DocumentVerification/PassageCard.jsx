@@ -31,6 +31,14 @@ const styles = {
   },
 }
 
+// DOCX has no physical pages; page_number there is a pseudo section index, not a real page.
+function formatLocationLabel({ source_filename, section_label, page_number }) {
+  const isDocx = typeof source_filename === 'string' && source_filename.toLowerCase().endsWith('.docx')
+  const location = isDocx ? `¶${page_number}` : `p. ${page_number}`
+
+  return `Section ${section_label}, ${location}`
+}
+
 export default function PassageCard({
   rank,
   section_label,
@@ -42,7 +50,7 @@ export default function PassageCard({
     <article style={styles.card}>
       <p style={styles.source}>Source: {source_filename || 'Unknown document'}</p>
       <p style={styles.meta}>
-        {rank} &nbsp;&middot;&nbsp; Section {section_label}, p. {page_number}
+        {rank} &nbsp;&middot;&nbsp; {formatLocationLabel({ source_filename, section_label, page_number })}
       </p>
       <p style={styles.body}>{passage_text}</p>
     </article>
