@@ -49,9 +49,69 @@ const styles = {
     lineHeight: 1.5,
     margin: 0,
   },
+  automaticSection: {
+    background: '#F4F8F5',
+    border: '1px solid #CFE0D7',
+    borderRadius: '8px',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '12px',
+    padding: '16px',
+  },
+  claimLabel: {
+    color: '#2E7D5E',
+    fontSize: '0.75rem',
+    fontWeight: 800,
+    letterSpacing: '0.08em',
+    margin: 0,
+    textTransform: 'uppercase',
+  },
+  claimText: {
+    color: '#26332E',
+    fontSize: '0.9375rem',
+    fontWeight: 650,
+    lineHeight: 1.5,
+    margin: 0,
+  },
+  claimMeta: {
+    color: 'rgba(36, 95, 72, 0.7)',
+    fontSize: '0.8125rem',
+    margin: 0,
+  },
+  disclaimer: {
+    background: '#FFF8E7',
+    borderLeft: '3px solid #D69E2E',
+    color: '#694E16',
+    fontSize: '0.8125rem',
+    lineHeight: 1.45,
+    margin: 0,
+    padding: '9px 11px',
+  },
+  divider: {
+    border: 0,
+    borderTop: '1px solid #E5E2DA',
+    margin: 0,
+    width: '100%',
+  },
+  error: {
+    color: '#9A3412',
+    fontSize: '0.875rem',
+    margin: 0,
+  },
 }
 
-export default function DocumentVerificationPanel({ sessionId, studentId }) {
+function formatDetectedAt(value) {
+  if (!value) return 'Time unavailable'
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? 'Time unavailable' : date.toLocaleTimeString()
+}
+
+export default function DocumentVerificationPanel({
+  automaticClaims = [],
+  sessionId,
+  studentId,
+  studentName,
+}) {
   const [resultState, setResultState] = useState(null)
   const results = resultState?.studentId === studentId ? resultState.results : null
 
@@ -61,10 +121,57 @@ export default function DocumentVerificationPanel({ sessionId, studentId }) {
   return (
     <section style={styles.panel}>
       <div style={styles.headerGroup}>
-        <h2 style={styles.title}>Manual verification query</h2>
+        <h2 style={styles.title}>Document Verification</h2>
         <p style={styles.subtitle}>
-          Type a keyword or phrase to search the indexed session documents
+          Review automatically retrieved evidence or search session documents manually.
         </p>
+      </div>
+
+      {automaticClaims.length > 0 ? (
+        <div style={styles.resultsGroup}>
+          <h3 style={styles.resultsTitle}>Recent automatic claims</h3>
+          {automaticClaims.map((claim) => (
+            <article key={claim.transcriptSegmentId} style={styles.automaticSection}>
+              <p style={styles.claimLabel}>Automatic claim evidence</p>
+              <p style={styles.claimText}>&ldquo;{claim.claimText}&rdquo;</p>
+              <p style={styles.claimMeta}>
+                {studentName || 'Selected student'} &middot; {formatDetectedAt(claim.detectedAt)}
+              </p>
+              {claim.errorMessage ? (
+                <p style={styles.error}>{claim.errorMessage} Manual search remains available below.</p>
+              ) : claim.results?.length > 0 ? (
+                <div style={styles.resultsGroup}>
+                  {claim.results.slice(0, 3).map((result) => (
+                    <PassageCard
+                      key={`${claim.transcriptSegmentId}-${result.rank}`}
+                      page_number={result.page_number}
+                      passage_text={result.passage_text}
+                      rank={result.rank}
+                      section_label={result.section_label}
+                      source_filename={result.source_filename}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <p style={styles.empty}>
+                  No sufficiently relevant supporting passages were found for this claim.
+                </p>
+              )}
+              <p style={styles.disclaimer}>
+                Retrieved evidence is for panelist verification only and does not determine the student&apos;s score.
+              </p>
+            </article>
+          ))}
+        </div>
+      ) : (
+        <p style={styles.empty}>No substantive claims have been detected for this student yet.</p>
+      )}
+
+      <hr style={styles.divider} />
+
+      <div style={styles.headerGroup}>
+        <h3 style={styles.resultsTitle}>Manual Search</h3>
+        <p style={styles.subtitle}>Type a keyword or phrase to search the indexed session documents.</p>
       </div>
 
       <ManualQueryInput

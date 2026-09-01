@@ -20,6 +20,7 @@ const initialState = {
   transcriptBuffersByStudent: {},
   scoreSuggestionsByStudent: {},
   overrideScoresByStudent: {},
+  automaticClaimsByStudent: {},
   submittedScores: {},
 }
 
@@ -129,6 +130,7 @@ const readRuntimeData = () => {
         : {}),
     scoreSuggestionsByStudent: runtimeData.scoreSuggestionsByStudent ?? {},
     overrideScoresByStudent: runtimeData.overrideScoresByStudent ?? {},
+    automaticClaimsByStudent: runtimeData.automaticClaimsByStudent ?? {},
     submittedScores: runtimeData.submittedScores ?? readSubmittedScores(),
   }
 }
@@ -139,6 +141,7 @@ const persistRuntimeData = (state) => {
     transcriptBuffersByStudent: state.transcriptBuffersByStudent,
     scoreSuggestionsByStudent: state.scoreSuggestionsByStudent,
     overrideScoresByStudent: state.overrideScoresByStudent,
+    automaticClaimsByStudent: state.automaticClaimsByStudent,
     submittedScores: state.submittedScores,
   }
 
@@ -391,6 +394,26 @@ const useSessionStore = create((set) => ({
       return { submittedScores }
     }),
 
+  recordAutomaticClaimForStudent: (studentId, claim) =>
+    set((state) => {
+      const studentKey = getStudentKeyById(state, studentId)
+      if (!studentKey || !claim) return {}
+      const existingClaims = state.automaticClaimsByStudent[studentKey] ?? []
+      const automaticClaimsByStudent = {
+        ...state.automaticClaimsByStudent,
+        [studentKey]: [claim, ...existingClaims]
+          .filter((item, index, items) => (
+            items.findIndex((candidate) => (
+              candidate.transcriptSegmentId === item.transcriptSegmentId
+            )) === index
+          ))
+          .slice(0, 5),
+      }
+      const nextState = { ...state, automaticClaimsByStudent }
+      persistRuntimeData(nextState)
+      return { automaticClaimsByStudent }
+    }),
+
   advanceStudent: () =>
     set((state) => {
       const currentStudentIndex = Math.min(
@@ -465,6 +488,7 @@ const useSessionStore = create((set) => ({
         transcriptBuffersByStudent: {},
         scoreSuggestionsByStudent: {},
         overrideScoresByStudent: {},
+        automaticClaimsByStudent: {},
         submittedScores: {},
       }
     }),

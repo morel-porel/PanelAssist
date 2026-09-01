@@ -108,6 +108,27 @@ test('manual scoring remains available without transcript or retrieval data', ()
   })
 })
 
+test('automatic claim evidence stays partitioned by originating student', () => {
+  const store = useSessionStore.getState()
+  store.setSessionData({
+    sessionId: 'session-a',
+    studentList: [
+      { student_id: 'student-a', name: 'A' },
+      { student_id: 'student-b', name: 'B' },
+    ],
+  })
+
+  useSessionStore.getState().recordAutomaticClaimForStudent('student-a', {
+    transcriptSegmentId: 'segment-a',
+    claimText: 'Student A claim',
+    results: [],
+  })
+
+  const state = useSessionStore.getState()
+  assert.equal(state.automaticClaimsByStudent['student-a'][0].claimText, 'Student A claim')
+  assert.deepEqual(state.automaticClaimsByStudent['student-b'], undefined)
+})
+
 test('invalid student attribution is ignored instead of using an index key', () => {
   initializeTwoStudents()
   useSessionStore.getState().appendTranscriptSegmentForStudent(
