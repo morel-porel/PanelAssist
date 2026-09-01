@@ -7,7 +7,7 @@ const MAX_RECONNECT_ATTEMPTS = 3
 const RECONNECT_DELAYS_MS = [1000, 2000, 4000]
 
 function createConsolidationSocketUrl(sessionId, token) {
-  const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000'
+  const apiUrl = import.meta.env.VITE_API_URL || window.location.origin
   const normalizedUrl = new URL(apiUrl)
   const scheme = normalizedUrl.protocol === 'https:' ? 'wss' : 'ws'
 
