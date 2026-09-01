@@ -1,5 +1,6 @@
 import logging
 from collections import defaultdict
+from datetime import datetime
 
 from fastapi import WebSocket
 from starlette.websockets import WebSocketState
@@ -53,6 +54,65 @@ class ScoringWebSocketEmitter:
             ],
         }
 
+        await self._broadcast(session_id, panelist_id, payload)
+
+    async def emit_claim_retrieval(
+        self,
+        *,
+        session_id: str,
+        panelist_id: str,
+        student_id: str,
+        transcript_segment_id: str,
+        claim_text: str,
+        detected_at: datetime,
+        results: list[dict],
+        latency_ms: int,
+    ) -> None:
+        await self._broadcast(
+            session_id,
+            panelist_id,
+            {
+                "type": "claim_retrieval",
+                "session_id": session_id,
+                "student_id": student_id,
+                "transcript_segment_id": transcript_segment_id,
+                "claim_text": claim_text,
+                "detected_at": detected_at.isoformat(),
+                "results": results,
+                "retrieval_latency_ms": latency_ms,
+            },
+        )
+
+    async def emit_claim_retrieval_error(
+        self,
+        *,
+        session_id: str,
+        panelist_id: str,
+        student_id: str,
+        transcript_segment_id: str,
+        claim_text: str,
+        detected_at: datetime,
+    ) -> None:
+        await self._broadcast(
+            session_id,
+            panelist_id,
+            {
+                "type": "claim_retrieval_error",
+                "session_id": session_id,
+                "student_id": student_id,
+                "transcript_segment_id": transcript_segment_id,
+                "claim_text": claim_text,
+                "detected_at": detected_at.isoformat(),
+                "message": "Automatic evidence retrieval is temporarily unavailable.",
+            },
+        )
+
+    async def _broadcast(
+        self,
+        session_id: str,
+        panelist_id: str,
+        payload: dict,
+    ) -> None:
         stale_connections: list[WebSocket] = []
 
         for websocket in list(self._connections.get((session_id, panelist_id), set())):

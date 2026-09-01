@@ -176,6 +176,8 @@ function SessionDashboard() {
   const submittedScores     = useSessionStore((s) => s.submittedScores)
   const appendTranscriptSegmentForStudent = useSessionStore((s) => s.appendTranscriptSegmentForStudent)
   const mergeScoreSuggestionsForStudent   = useSessionStore((s) => s.mergeScoreSuggestionsForStudent)
+  const automaticClaimsByStudent = useSessionStore((s) => s.automaticClaimsByStudent)
+  const recordAutomaticClaimForStudent = useSessionStore((s) => s.recordAutomaticClaimForStudent)
   const setOverrideScores       = useSessionStore((s) => s.setOverrideScores)
   const sessionStatus           = useSessionStore((s) => s.sessionStatus)
   const setSessionStatus        = useSessionStore((s) => s.setSessionStatus)
@@ -338,6 +340,20 @@ function SessionDashboard() {
         return
       }
 
+      if (
+        (payload.type === 'claim_retrieval' || payload.type === 'claim_retrieval_error') &&
+        payload.session_id === sessionId
+      ) {
+        recordAutomaticClaimForStudent(payloadStudentId, {
+          transcriptSegmentId: payload.transcript_segment_id,
+          claimText: payload.claim_text,
+          detectedAt: payload.detected_at,
+          results: Array.isArray(payload.results) ? payload.results : [],
+          errorMessage: payload.type === 'claim_retrieval_error' ? payload.message : '',
+        })
+        return
+      }
+
       const suggestions = normalizeSuggestionPayload(payload)
       if (suggestions.length === 0) {
         return
@@ -366,7 +382,7 @@ function SessionDashboard() {
       setScoringSocketLive(false)
       websocket.close(1000, 'Session dashboard unmounted')
     }
-  }, [isActive, mergeScoreSuggestionsForStudent, panelistId, sessionId])
+  }, [isActive, mergeScoreSuggestionsForStudent, panelistId, recordAutomaticClaimForStudent, sessionId])
 
   // ------------------------------------------------------------------
   // Handlers
@@ -589,8 +605,12 @@ function SessionDashboard() {
               role="tabpanel"
             >
               <DocumentVerificationPanel
+                automaticClaims={currentStudentId
+                  ? automaticClaimsByStudent[String(currentStudentId)] ?? []
+                  : []}
                 sessionId={sessionId}
                 studentId={currentStudentId}
+                studentName={currentStudentName}
               />
             </div>
           </div>

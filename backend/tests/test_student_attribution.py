@@ -160,6 +160,7 @@ class StudentAttributionTests(unittest.TestCase):
         log = self.db.query(RetrievalLog).one()
         self.assertEqual(log.session_id, "session-a")
         self.assertEqual(log.student_id, "student-b")
+        self.assertEqual(log.trigger_type, "manual")
 
     @staticmethod
     def _score_request(student_id, value):

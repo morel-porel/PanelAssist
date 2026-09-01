@@ -1,4 +1,5 @@
 # backend/app/api/routes/stream.py
+import asyncio
 import logging
 import time
 
@@ -13,11 +14,14 @@ from app.models.session import SessionPanelist
 from app.models.student import Student
 from app.services import nlp_scoring_engine
 from app.services.asr_integration_service import ASRStreamingSession
+from app.services.automatic_claim_retrieval import process_automatic_claim
+from app.services.claim_detection import claim_detection_service
 from app.services.scoring_websocket_emitter import scoring_websocket_emitter
 from app.services.session_repository import SessionRepository
 from app.services.transcript_repository import TranscriptRepository
 
 logger = logging.getLogger(__name__)
+_automatic_retrieval_tasks: set[asyncio.Task] = set()
 
 router = APIRouter(prefix="/stream", tags=["stream"])
 
@@ -172,7 +176,7 @@ async def audio_stream(websocket: WebSocket, db: DBSession = Depends(get_db)):
                         elapsed,
                     )
 
-                repo.save_segment(
+                segment = repo.save_segment(
                     session_id=session_id,
                     student_id=student_id,
                     text=text,
@@ -204,6 +208,40 @@ async def audio_stream(websocket: WebSocket, db: DBSession = Depends(get_db)):
                         "sequence_number": sequence_number,
                     }
                 )
+
+                try:
+                    is_claim = claim_detection_service.should_trigger(
+                        session_id=session_id,
+                        student_id=student_id,
+                        text=text,
+                        panelist_id=panelist_id,
+                    )
+                except Exception:
+                    logger.exception(
+                        "Claim detection failed for session %s student %s",
+                        session_id,
+                        student_id,
+                    )
+                    is_claim = False
+
+                if is_claim:
+                    logger.info(
+                        "Claim candidate accepted for session %s student %s",
+                        session_id,
+                        student_id,
+                    )
+                    task = asyncio.create_task(
+                        process_automatic_claim(
+                            session_id=session_id,
+                            panelist_id=panelist_id,
+                            student_id=student_id,
+                            transcript_segment_id=segment.segment_id,
+                            claim_text=text,
+                            detected_at=segment.captured_at,
+                        )
+                    )
+                    _automatic_retrieval_tasks.add(task)
+                    task.add_done_callback(_automatic_retrieval_tasks.discard)
 
     except WebSocketDisconnect:
         logger.info("WebSocket disconnected - session %s", session_id)
