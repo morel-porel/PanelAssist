@@ -29,6 +29,11 @@ def authorize_session_access(
     if not session:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found")
 
+    if session.status == "Closed":
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session is closed; tokens for this session are no longer valid",
+        )
     user_id = payload.get("user_id") or payload.get("panelist_id") or payload.get("sub")
     role = payload.get("role")
     token_session_id = payload.get("session_id")
@@ -89,7 +94,11 @@ def _verify_document_access(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Session not found",
         )
-
+    if session.status == "Closed":
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session is closed; tokens for this session are no longer valid",
+        )
     is_assigned = (
         db.query(SessionPanelist)
         .filter(

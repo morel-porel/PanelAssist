@@ -9,6 +9,7 @@ from app.core.security import decode_session_jwt
 from app.db.base import get_db
 from app.models.session import SessionPanelist
 from app.websockets.consolidation_emitter import consolidation_websocket_emitter
+from app.models.session import Session, SessionPanelist
 
 logger = logging.getLogger(__name__)
 
@@ -40,7 +41,11 @@ async def consolidation_stream(
     if not assigned:
         await websocket.close(code=1008, reason="Unauthorized session access")
         return
+    session = db.query(Session).filter(Session.session_id == session_id).first()
 
+    if not session or session.status == "Closed":
+        await websocket.close(code=1008, reason="Session is closed")
+        return
     await consolidation_websocket_emitter.connect(websocket, session_id)
 
     try:

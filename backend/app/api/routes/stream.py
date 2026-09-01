@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
 from jose import JWTError
 from sqlalchemy.orm import Session as DBSession
 
+
 from app.core.security import decode_session_jwt
 from app.db.base import get_db
 from app.models.rubric import MIN_RUBRIC_CRITERIA
@@ -266,7 +267,12 @@ async def scoring_stream(websocket: WebSocket, db: DBSession = Depends(get_db)):
     if not context["authenticated"] or not assigned:
         await websocket.close(code=1008, reason="Missing session_id or panelist_id")
         return
-
+    session_repo = SessionRepository(db)
+    session = session_repo.find_by_id(session_id)
+    if not session or session.status == "Closed":
+        await websocket.close(code=1008, reason="Session is closed")
+        return
+    
     await scoring_websocket_emitter.connect(websocket, session_id, panelist_id)
 
     try:
