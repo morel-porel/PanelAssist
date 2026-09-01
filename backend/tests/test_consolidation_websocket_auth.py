@@ -48,10 +48,19 @@ class ConsolidationWebSocketAuthorizationTests(unittest.TestCase):
                     defense_date=date.today(),
                     status="Closed",
                 ),
+                 Session(
+                    session_id="session-c",
+                    title="Session C",
+                    session_code="C",
+                    password_hash="unused",
+                    defense_date=date.today(),
+                    status="Active",
+                ),
             ]
         )
         self.database.flush()
         self.database.add(SessionPanelist(session_id="session-a", panelist_id="assigned"))
+        self.database.add(SessionPanelist(session_id="session-c", panelist_id="assigned"))
         self.database.commit()
 
         app = FastAPI()
@@ -88,12 +97,15 @@ class ConsolidationWebSocketAuthorizationTests(unittest.TestCase):
         self.assert_rejected(f"/ws/consolidation/session-a?token={token}")
 
     def test_accepts_assigned_panelist(self):
-        token = self._token("session-a", "assigned")
+        token = self._token("session-c", "assigned")
         with self.client.websocket_connect(
-            f"/ws/consolidation/session-a?token={token}"
+            f"/ws/consolidation/session-c?token={token}"
         ) as websocket:
             websocket.close()
 
+    def test_rejects_when_session_closed(self):
+        token = self._token("session-a", "assigned")
+        self.assert_rejected(f"/ws/consolidation/session-a?token={token}")
 
 if __name__ == "__main__":
     unittest.main()
