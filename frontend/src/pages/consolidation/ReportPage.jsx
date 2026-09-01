@@ -288,14 +288,25 @@ export default function ReportPage() {
       <style>
         {`
           @media print {
+            @page {
+              margin: 1.5cm;
+              size: A4;
+            }
+
             body {
               background: #ffffff;
               color: #000000;
+              margin: 1.5cm;
+              font-size: 11pt;
             }
 
             table {
               width: 100%;
               page-break-inside: auto;
+            }
+
+            thead {
+              display: table-header-group;
             }
 
             tr {
@@ -307,11 +318,15 @@ export default function ReportPage() {
               page-break-inside: avoid;
               break-inside: avoid;
             }
+
+            .report-header {
+              display: block !important;
+            }
           }
         `}
       </style>
       <div className="mx-auto flex max-w-5xl flex-col gap-6">
-        <header className="rounded-lg border border-[#D5D3CC] bg-white p-5 print:border-0 print:p-0">
+        <header className="report-header rounded-lg border border-[#D5D3CC] bg-white p-5 print:border-0 print:p-0">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wide text-[#2E7D5E] print:text-black">
