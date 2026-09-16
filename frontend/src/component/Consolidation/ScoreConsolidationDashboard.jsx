@@ -112,6 +112,7 @@ function ScoreConsolidationDashboard({ sessionId, students = [] }) {
   const [consolidationView, setConsolidationView] = useState(null)
   const [assignedPanelists, setAssignedPanelists] = useState([])
   const [summaryStudents, setSummaryStudents] = useState([])
+  const [summaryData, setSummaryData] = useState(null)
   const [initialLoadError, setInitialLoadError] = useState(null)
   const [submissionError, setSubmissionError] = useState(null)
   const [wsStatus, setWsStatus] = useState('connecting')
@@ -148,6 +149,18 @@ function ScoreConsolidationDashboard({ sessionId, students = [] }) {
     return derivePanelists(consolidationView?.criteria ?? [])
   }, [assignedPanelists, consolidationView?.criteria])
   const visibleWsStatus = sessionId ? wsStatus : 'disconnected'
+
+  const handleSelectStudent = useCallback((studentId) => {
+    if (studentId === null || studentId === undefined || !summaryData) {
+      return
+    }
+
+    const hydratedView = buildInitialConsolidationView(sessionId, summaryData, studentId)
+    if (hydratedView) {
+      setConsolidationView(hydratedView)
+      setInitialLoadError(null)
+    }
+  }, [sessionId, summaryData])
 
   const scheduleReconnect = useCallback((connect) => {
     if (closedByUnmountRef.current || reconnectScheduledRef.current) {
@@ -232,6 +245,7 @@ function ScoreConsolidationDashboard({ sessionId, students = [] }) {
             status: student.submission_state === 'Submitted' ? 'active' : 'pending',
           })),
         )
+        setSummaryData(summary)
 
         const hydratedView = buildInitialConsolidationView(sessionId, summary, nextStudentId)
         if (hydratedView) {
@@ -244,6 +258,7 @@ function ScoreConsolidationDashboard({ sessionId, students = [] }) {
       })
       .catch(() => {
         setSummaryStudents([])
+        setSummaryData(null)
         setConsolidationView(null)
         setInitialLoadError('Could not load the persisted session summary.')
       })
@@ -332,20 +347,23 @@ function ScoreConsolidationDashboard({ sessionId, students = [] }) {
           <nav className="space-y-1" aria-label="Students in session">
             {effectiveStudents.map((student) => {
               const studentId = getStudentId(student)
-              const isActive =
-                student.status === 'active' ||
-                (consolidationView?.student_id &&
-                  String(studentId) === String(consolidationView.student_id))
+              // Once a student is selected for viewing, the highlight follows the selection, not the live-defense pointer.
+              const isActive = consolidationView?.student_id
+                ? String(studentId) === String(consolidationView.student_id)
+                : student.status === 'active'
 
               return (
-                <div
+                <button
                   className={[
-                    'mb-1 flex items-center justify-between gap-3 rounded-lg px-3 py-2',
+                    'mb-1 flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left transition',
                     isActive
                       ? 'bg-[#2E7D5E] text-sm font-semibold text-white'
-                      : 'border border-[#D5D3CC] text-sm text-[#245f48]/70',
+                      : 'border border-[#D5D3CC] text-sm text-[#245f48]/70 hover:bg-[#F0EFEA]',
                   ].join(' ')}
+                  disabled={studentId === null || !summaryData}
                   key={studentId ?? getStudentName(student)}
+                  onClick={() => handleSelectStudent(studentId)}
+                  type="button"
                 >
                   <span className="min-w-0 truncate text-sm font-semibold">
                     {getStudentName(student)}
@@ -360,7 +378,7 @@ function ScoreConsolidationDashboard({ sessionId, students = [] }) {
                   >
                     {isActive ? 'Active' : 'Pending'}
                   </span>
-                </div>
+                </button>
               )
             })}
           </nav>
