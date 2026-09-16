@@ -1,6 +1,6 @@
 # backend/app/models/rubric.py
 import uuid
-from sqlalchemy import Column, String, Boolean, TIMESTAMP, ForeignKey, func
+from sqlalchemy import Column, String, Boolean, TIMESTAMP, ForeignKey, func, JSON
 from app.db.database import Base
 
 
@@ -13,6 +13,8 @@ class Rubric(Base):
     session_id = Column(String, nullable=True)  
     created_by = Column(String, ForeignKey("users.user_id"), nullable=True)
     created_at = Column(TIMESTAMP, server_default=func.now(), nullable=False)
+    # SQL NULL denotes a legacy rubric; an empty array is invalid, not a fallback.
+    criteria = Column(JSON(none_as_null=True), nullable=True)
 
 
 DEFAULT_RUBRIC_CRITERIA = [
@@ -81,4 +83,4 @@ DEFAULT_RUBRIC_TEMPLATE = {
     "criteria": DEFAULT_RUBRIC_CRITERIA,
 }
 
-MIN_RUBRIC_CRITERIA = 4
+MIN_RUBRIC_CRITERIA = 1

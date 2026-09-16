@@ -5,6 +5,7 @@ from app.db.base import get_db
 from datetime import datetime, timezone
 
 from app.models.document import StudentDocument
+from app.models.rubric import DEFAULT_RUBRIC_TEMPLATE, Rubric
 from app.models.session import SessionPanelist
 from app.models.student import Student
 from app.models.user import User
@@ -129,7 +130,7 @@ def get_session_rubric(
     if not repo.is_rubric_usable(rubric_config):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Attached rubric must include at least four usable criteria",
+            detail="Attached rubric must include valid, non-empty criteria",
         )
 
     return RubricConfig.model_validate(rubric_config)
@@ -213,8 +214,13 @@ def create_session(
         if not repo.is_rubric_usable(rubric_config):
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="Rubric must include at least four usable criteria",
+                detail="Rubric must include valid, non-empty criteria",
             )
+
+    rubric_id = payload.rubric_id
+    if rubric_id == DEFAULT_RUBRIC_TEMPLATE["rubric_id"] and db.get(Rubric, rubric_id) is None:
+        # The built-in default has no DB row; use the existing nullable default link.
+        rubric_id = None
 
     new_session = repo.create_session(
         title=payload.title,
@@ -222,7 +228,7 @@ def create_session(
         password_hash=hash_password(payload.password),
         defense_date=payload.defense_date,
         defense_time=payload.defense_time,
-        rubric_id=payload.rubric_id,
+        rubric_id=rubric_id,
         created_by=admin["user_id"],
         panelist_ids=payload.panelist_ids,
         student_names=payload.student_names,

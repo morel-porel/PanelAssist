@@ -57,6 +57,10 @@ def isSufficient(text: str) -> bool:
 
 
 def analyzeTranscript(text: str, criteria: list[dict]) -> list[ScoreSuggestion]:
+    supported_names = {"clarity", "pacing", "technical vocabulary use", "coherence"}
+    criteria = [c for c in criteria if str(c["criterion_name"]).strip().lower() in supported_names]
+    if not criteria:
+        return []
     if not isSufficient(text):
         return [
             ScoreSuggestion(
@@ -94,7 +98,7 @@ def analyzeTranscript(text: str, criteria: list[dict]) -> list[ScoreSuggestion]:
         elif normalized_name == "coherence":
             score = scale_min + connector_count
         else:
-            score = scale_min
+            continue  # Unsupported criteria remain manual-only.
 
         suggestions.append(
             ScoreSuggestion(

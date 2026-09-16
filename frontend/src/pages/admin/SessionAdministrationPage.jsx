@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import api from '../../api/axios'
+import RubricEditor from './RubricEditor'
 
 const inputClassName =
   'rounded-md border border-[#D5D3CC] px-3 py-2 text-sm font-medium text-[#245f48] outline-none transition focus:border-[#2E7D5E] focus:ring-2 focus:ring-[#2E7D5E]/20'
 
 const CREATED_SESSION_STORAGE_PREFIX = 'panelassist_created_session_'
-const MIN_RUBRIC_CRITERIA = 4
+const MIN_RUBRIC_CRITERIA = 1
 
 const initialForm = {
   title: '',
@@ -281,7 +282,7 @@ export default function SessionAdministrationPage() {
           }))
           setSelectedRubricConfig((current) => current ?? usableRubrics[0])
         } else {
-          setRubricError('No rubric template with at least four criteria is available.')
+          setRubricError('No rubric template with at least one criterion is available.')
         }
       } catch (error) {
         if (!isMounted) return
@@ -437,7 +438,7 @@ export default function SessionAdministrationPage() {
         ...current,
         rubric_id: `Select a rubric with at least ${MIN_RUBRIC_CRITERIA} criteria.`,
       }))
-      setErrorMessage('The selected rubric must include at least four criteria.')
+      setErrorMessage('The selected rubric must include at least one criterion.')
       return
     }
 
@@ -631,13 +632,21 @@ export default function SessionAdministrationPage() {
                   error={fieldErrors.rubric_id}
                   helperText={
                     rubricError ||
-                    'A faculty-approved rubric template is required for this session.'
+                    'Select a saved rubric for this session.'
                   }
-                  label="Rubric template"
+                  label="Rubric"
                   onChange={handleRubricChange}
                   options={rubrics}
                   value={form.rubric_id}
                 />
+
+                <RubricEditor onSaved={(rubric) => {
+                  setRubrics((current) => [...current, rubric])
+                  updateForm('rubric_id', rubric.rubric_id)
+                  setSelectedRubricConfig(rubric)
+                  setRubricError('')
+                  setRubricPreviewError('')
+                }} />
 
                 {rubricPreviewLoading || rubricPreviewError || selectedRubricConfig ? (
                   <section className="rounded-lg border border-[#D5D3CC] bg-white p-5">
@@ -659,7 +668,7 @@ export default function SessionAdministrationPage() {
                         <p className="text-sm font-semibold text-[#245f48]">
                           {selectedRubricConfig.name}
                         </p>
-                        {(selectedRubricConfig.criteria ?? []).slice(0, MIN_RUBRIC_CRITERIA).map((criterion) => (
+                        {(selectedRubricConfig.criteria ?? []).map((criterion) => (
                           <div
                             className="rounded-md border border-[#D5D3CC] bg-[#F0EFEA] px-3 py-2"
                             key={criterion.criterion_id}

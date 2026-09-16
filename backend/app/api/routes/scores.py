@@ -9,7 +9,6 @@ from sqlalchemy.orm import Session as DBSession
 
 from app.db.base import get_db
 from app.api.deps import authorize_session_access, bearer_scheme
-from app.models.rubric import MIN_RUBRIC_CRITERIA
 from app.models.student import Student
 from app.schemas.scores import ScoreSubmitRequest, ScoreSubmitResponse
 from app.services.score_audit_logger import ScoreAuditLogger
@@ -29,7 +28,7 @@ def submit_scores(
     db: DBSession = Depends(get_db),
 ):
 
-    # 1. Server-side validation - the attached rubric's first 4 criteria must have values.
+    # 1. Server-side validation - all of the session rubric's criteria must have values.
     session_repo = SessionRepository(db)
     session = session_repo.find_by_id(payload.session_id)
     if not session:
@@ -73,15 +72,13 @@ def submit_scores(
 
     required_criteria = {
         criterion["criterion_name"]
-        for criterion in session_repo.criteria_from_rubric_config(rubric_config)[
-            :MIN_RUBRIC_CRITERIA
-        ]
+        for criterion in session_repo.criteria_from_rubric_config(rubric_config)
     }
 
-    if len(required_criteria) < MIN_RUBRIC_CRITERIA:
+    if not session_repo.is_rubric_usable(rubric_config):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Attached rubric must include at least four usable criteria",
+            detail="Attached rubric must contain valid, non-empty criteria",
         )
 
     submitted_criteria = {s.criterion for s in payload.scores}
@@ -90,6 +87,13 @@ def submit_scores(
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=f"Missing criteria: {', '.join(missing)}",
+        )
+
+    unknown = submitted_criteria - required_criteria
+    if unknown or len(submitted_criteria) != len(payload.scores):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Scores must contain each rubric criterion exactly once; unknown criteria are not allowed",
         )
 
     # 2. Persist to panelist_scores table

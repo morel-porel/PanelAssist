@@ -133,7 +133,7 @@ async def audio_stream(websocket: WebSocket, db: DBSession = Depends(get_db)):
         rubric_config = session_repo.resolve_rubric_config(session.rubric_id)
 
     criteria = _criteria_from_rubric_config(rubric_config)
-    if rubric_config is None or len(criteria) < MIN_RUBRIC_CRITERIA:
+    if not session_repo.is_rubric_usable(rubric_config):
         await websocket.send_json(
             {
                 "type": "rubric_error",

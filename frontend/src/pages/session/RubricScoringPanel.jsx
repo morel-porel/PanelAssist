@@ -1,49 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import CriterionRow from './CriterionRow'
 
-const DEFAULT_CRITERIA = [
-  {
-    criterion_id: 'clarity',
-    criterion_name: 'Clarity',
-  },
-  {
-    criterion_id: 'pacing',
-    criterion_name: 'Pacing',
-  },
-  {
-    criterion_id: 'technical-vocabulary-use',
-    criterion_name: 'Technical Vocabulary Use',
-  },
-  {
-    criterion_id: 'coherence',
-    criterion_name: 'Coherence',
-  },
-]
-
-function normalizeCriteria(rubricConfig) {
-  const configuredCriteria = Array.isArray(rubricConfig)
-    ? rubricConfig
-    : rubricConfig?.criteria
-
-  const criteria =
-    Array.isArray(configuredCriteria) && configuredCriteria.length > 0
-      ? configuredCriteria
-      : DEFAULT_CRITERIA
-
-  return criteria.slice(0, 4).map((criterion) => ({
-    id:
-      criterion.criterion_id ??
-      criterion.criterionId ??
-      criterion.id ??
-      criterion.criterion_name ??
-      criterion.name,
-    name:
-      criterion.criterion_name ??
-      criterion.criterionName ??
-      criterion.name ??
-      String(criterion),
-  }))
-}
+import { normalizeCriteria, supportsSuggestions } from '../../utils/rubric.js'
 
 export default function RubricScoringPanel({
   rubricConfig = [],
@@ -80,6 +38,7 @@ export default function RubricScoringPanel({
           return (
             <CriterionRow
               criterionName={criterion.name}
+              suggestionSupported={supportsSuggestions(criterion.name)}
               isInsufficient={Boolean(suggestion?.is_insufficient)}
               key={criterion.id}
               onOverrideChange={(value) => updateOverrideScore(criterion.id, value)}

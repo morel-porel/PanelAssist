@@ -63,6 +63,9 @@ class StubSessionRepository:
     def find_by_id(self, _session_id):
         return SimpleNamespace(session_id="session-1", rubric_id=self.rubric_id, status="Active")
 
+    def get_ordered_panelist_ids(self, _session_id):
+        return ["panelist-1"]
+
     def get_students(self, _session_id):
         return [
             SimpleNamespace(
@@ -85,7 +88,7 @@ class StubSessionRepository:
         return rubric_config.get("criteria", []) if rubric_config else []
 
     def is_rubric_usable(self, rubric_config):
-        return len(self.criteria_from_rubric_config(rubric_config)) >= 4
+        return len(self.criteria_from_rubric_config(rubric_config)) > 0
 
 
 class UnavailableASR:
@@ -130,9 +133,9 @@ class RubricEntryPointTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["rubric_config"], DEFAULT_RUBRIC_TEMPLATE)
 
-    def test_login_rejects_rubric_with_fewer_than_four_criteria(self):
+    def test_login_rejects_rubric_with_empty_criteria(self):
         StubSessionRepository.rubric_id = "undersized-rubric"
-        StubSessionRepository.rubric_config = {"criteria": DEFAULT_RUBRIC_TEMPLATE["criteria"][:3]}
+        StubSessionRepository.rubric_config = {"criteria": []}
         try:
             with (
                 patch.object(auth, "SessionRepository", StubSessionRepository),
@@ -159,9 +162,9 @@ class RubricEntryPointTests(unittest.TestCase):
             ) as websocket:
                 self.assertEqual(websocket.receive_json()["type"], "asr_error")
 
-    def test_audio_stream_rejects_rubric_with_fewer_than_four_criteria(self):
+    def test_audio_stream_rejects_rubric_with_empty_criteria(self):
         StubSessionRepository.rubric_id = "undersized-rubric"
-        StubSessionRepository.rubric_config = {"criteria": DEFAULT_RUBRIC_TEMPLATE["criteria"][:3]}
+        StubSessionRepository.rubric_config = {"criteria": []}
         try:
             with (
                 patch.object(stream, "SessionRepository", StubSessionRepository),
@@ -193,9 +196,9 @@ class RubricEntryPointTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
 
-    def test_score_submission_rejects_rubric_with_fewer_than_four_criteria(self):
+    def test_score_submission_rejects_rubric_with_empty_criteria(self):
         StubSessionRepository.rubric_id = "undersized-rubric"
-        StubSessionRepository.rubric_config = {"criteria": DEFAULT_RUBRIC_TEMPLATE["criteria"][:3]}
+        StubSessionRepository.rubric_config = {"criteria": []}
         try:
             with (
                 patch.object(scores, "SessionRepository", StubSessionRepository),
