@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session as DBSession
 
 from app.models.consolidated_score import ConsolidatedScore
 from app.models.session import SessionPanelist
+from app.services.session_repository import SessionRepository
 from app.schemas.consolidation import (
     ConsolidationCriterionView,
     ConsolidationPanelistScore,
@@ -98,6 +99,12 @@ class ScoreConsolidationEngine:
                     final_score=score.final_score,
                 )
             )
+
+        repo = SessionRepository(db)
+        session = repo.find_by_id(session_id)
+        config = repo.resolve_rubric_config(session.rubric_id) if session else None
+        order = {c["criterion_name"]: i for i, c in enumerate(repo.criteria_from_rubric_config(config))}
+        criteria = dict(sorted(criteria.items(), key=lambda item: (order.get(item[0], len(order)), item[0])))
 
         total_panelists = (
             db.query(func.count(SessionPanelist.panelist_id))

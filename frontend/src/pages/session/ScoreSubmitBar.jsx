@@ -24,7 +24,7 @@ export default function ScoreSubmitBar({
   }
 
   const allScored =
-    criteria.length === 4 &&
+    criteria.length > 0 &&
     criteria.every((criterion) => isValidScore(overrideScores[criterion.id]))
 
   const handleClick = async () => {
@@ -71,7 +71,7 @@ export default function ScoreSubmitBar({
           </p>
         ) : !allScored && (
           <p className="text-xs text-[#245f48]/60">
-            Submit requires all 4 criteria scored from 1 to 5
+            Submit requires all {criteria.length} criteria scored from 1 to 5
           </p>
         )}
         <button

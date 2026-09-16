@@ -1,4 +1,6 @@
 # backend/app/services/session_repository.py
+from pydantic import ValidationError
+from app.schemas.rubrics import RubricCreateRequest
 from sqlalchemy.orm import Session as DBSession
 from app.models.session import Session, SessionPanelist
 from app.models.student import Student
@@ -6,7 +8,6 @@ from app.models.user import User
 from app.models.rubric import (
     DEFAULT_RUBRIC_CRITERIA,
     DEFAULT_RUBRIC_TEMPLATE,
-    MIN_RUBRIC_CRITERIA,
     Rubric,
 )
 
@@ -55,7 +56,7 @@ class SessionRepository:
     def get_rubric_config(self, rubric_id: str) -> dict | None:
         rubric = self.db.query(Rubric).filter(Rubric.rubric_id == rubric_id).first()
         if not rubric:
-            return None
+            return DEFAULT_RUBRIC_TEMPLATE if rubric_id == DEFAULT_RUBRIC_TEMPLATE["rubric_id"] else None
         return self._rubric_to_config(rubric)
 
     def resolve_rubric_config(self, rubric_id: str | None) -> dict | None:
@@ -65,23 +66,28 @@ class SessionRepository:
 
     def get_attached_rubric_config(self, session_id: str) -> dict | None:
         session = self.find_by_id(session_id)
-        if not session or not session.rubric_id:
+        if not session:
             return None
 
-        return self.get_rubric_config(session.rubric_id)
+        return self.resolve_rubric_config(session.rubric_id)
 
-    def get_template_rubrics(self) -> list[dict]:
+    def get_rubrics(self) -> list[dict]:
         rubrics = (
             self.db.query(Rubric)
-            .filter(Rubric.is_template.is_(True))
             .order_by(Rubric.name.asc())
             .all()
         )
         return [self._rubric_to_config(rubric) for rubric in rubrics]
 
     def is_rubric_usable(self, rubric_config: dict | None) -> bool:
-        criteria = self.criteria_from_rubric_config(rubric_config)
-        return len(criteria) >= MIN_RUBRIC_CRITERIA
+        try:
+            RubricCreateRequest.model_validate({
+                "name": "Validation",
+                "criteria": rubric_config.get("criteria") if isinstance(rubric_config, dict) else rubric_config,
+            })
+            return True
+        except ValidationError:
+            return False
 
     @staticmethod
     def criteria_from_rubric_config(rubric_config: dict | list | None) -> list[dict]:
@@ -134,8 +140,10 @@ class SessionRepository:
             "rubric_id": rubric.rubric_id,
             "name": rubric.name,
             "is_template": bool(rubric.is_template),
-            # Rubric model has no persisted criteria yet; all rubrics use the fixed default set.
-            "criteria": [dict(criterion) for criterion in DEFAULT_RUBRIC_CRITERIA],
+            "criteria": (
+                [dict(criterion) for criterion in DEFAULT_RUBRIC_CRITERIA]
+                if rubric.criteria is None else rubric.criteria
+            ),
         }
 
     def get_panelist_id_by_user(self, session_id: str, user_id: str) -> str | None:

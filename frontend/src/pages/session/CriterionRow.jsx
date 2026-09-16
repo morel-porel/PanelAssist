@@ -13,6 +13,7 @@ function normalizeScore(value) {
 
 export default function CriterionRow({
   criterionName,
+  suggestionSupported = true,
   suggestionValue,
   isInsufficient = false,
   overrideValue,
@@ -53,7 +54,11 @@ export default function CriterionRow({
           </div>
 
           <div className="mt-2">
-            {isInsufficient ? (
+            {!suggestionSupported ? (
+              <span className="text-sm italic text-[#245f48]/65">
+                AI suggestion unavailable - enter a manual score
+              </span>
+            ) : isInsufficient ? (
               <span className="inline-flex rounded-full border border-amber-300 bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800">
                 Insufficient data
               </span>

@@ -1,11 +1,11 @@
 # backend/app/schemas/scores.py
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class ScoreItem(BaseModel):
     criterion: str
-    value: float
-    suggestion_score: float | None = None
+    value: float = Field(ge=1, le=5, allow_inf_nan=False)
+    suggestion_score: float | None = Field(default=None, ge=1, le=5, allow_inf_nan=False)
 
 
 class ScoreSubmitRequest(BaseModel):

@@ -32,6 +32,21 @@ function initializeTwoStudents() {
   })
 }
 
+test('custom scores, suggestions and submissions remain student-specific', () => {
+  initializeTwoStudents()
+  const store = useSessionStore.getState()
+  store.setOverrideScores({ 'technical-depth': 5, 'evidence-use': 4 })
+  store.mergeScoreSuggestionsForStudent('student-a', { customClarity: { score: 4 } })
+  store.recordSubmission('student-a', [{ criterion: 'Technical Depth', value: 5 }])
+  store.setCurrentStudentIndex(1)
+  assert.deepEqual(useSessionStore.getState().overrideScores, {})
+  assert.deepEqual(useSessionStore.getState().scoreSuggestions, {})
+  assert.equal(useSessionStore.getState().submittedScores['student-b'], undefined)
+  useSessionStore.getState().setOverrideScores({ 'technical-depth': 2 })
+  store.setCurrentStudentIndex(0)
+  assert.equal(useSessionStore.getState().overrideScores['technical-depth'], 5)
+})
+
 test('manual selection isolates transcript, suggestions, and overrides', () => {
   initializeTwoStudents()
   let store = useSessionStore.getState()

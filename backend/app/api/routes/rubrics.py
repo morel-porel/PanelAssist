@@ -2,20 +2,40 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session as DBSession
 
 from app.db.base import get_db
-from app.models.rubric import DEFAULT_RUBRIC_TEMPLATE, MIN_RUBRIC_CRITERIA
-from app.schemas.rubrics import RubricConfig, RubricListResponse
+from app.api.deps import require_admin
+from app.models.rubric import DEFAULT_RUBRIC_TEMPLATE, MIN_RUBRIC_CRITERIA, Rubric
+from app.schemas.rubrics import RubricConfig, RubricListResponse, RubricCreateRequest
 from app.services.session_repository import SessionRepository
 
 router = APIRouter(prefix="/api/rubrics", tags=["rubrics"])
 
 
-@router.get("", response_model=RubricListResponse)
-def list_rubric_templates(db: DBSession = Depends(get_db)):
-    repo = SessionRepository(db)
-    rubrics = repo.get_template_rubrics()
+@router.post("", response_model=RubricConfig, status_code=status.HTTP_201_CREATED)
+def create_rubric(
+    payload: RubricCreateRequest,
+    admin: dict = Depends(require_admin),
+    db: DBSession = Depends(get_db),
+):
+    # Saved definitions are immutable: create another rubric to revise criteria.
+    rubric = Rubric(
+        name=payload.name,
+        criteria=[criterion.model_dump() for criterion in payload.criteria],
+        is_template=False,
+        created_by=admin["user_id"],
+    )
+    db.add(rubric)
+    db.commit()
+    db.refresh(rubric)
+    return RubricConfig.model_validate(SessionRepository._rubric_to_config(rubric))
 
-    if not rubrics:
-        rubrics = [DEFAULT_RUBRIC_TEMPLATE]
+
+@router.get("", response_model=RubricListResponse)
+def list_rubrics(db: DBSession = Depends(get_db)):
+    repo = SessionRepository(db)
+    rubrics = repo.get_rubrics()
+
+    if not any(rubric["is_template"] for rubric in rubrics):
+        rubrics = [DEFAULT_RUBRIC_TEMPLATE, *rubrics]
 
     return RubricListResponse(rubrics=rubrics)
 
@@ -24,9 +44,6 @@ def list_rubric_templates(db: DBSession = Depends(get_db)):
 def get_rubric(rubric_id: str, db: DBSession = Depends(get_db)):
     repo = SessionRepository(db)
     rubric_config = repo.get_rubric_config(rubric_id)
-
-    if rubric_config is None and rubric_id == DEFAULT_RUBRIC_TEMPLATE["rubric_id"]:
-        rubric_config = DEFAULT_RUBRIC_TEMPLATE
 
     if rubric_config is None:
         raise HTTPException(

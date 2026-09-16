@@ -11,32 +11,7 @@ import DocumentVerificationPanel from '../../component/DocumentVerification/Docu
 import ScoreConfirmationModal from '../../component/ui/ScoreConfirmationModal'
 import MicrophoneWarningBanner from '../../component/ui/MicrophoneWarningBanner'
 
-// ---------------------------------------------------------------------------
-// Criteria normalisation
-// Derives a flat [{ id, name }] array from whatever shape rubricConfig arrives
-// in, matching the same logic already used inside RubricScoringPanel.
-// Both ScoreSubmitBar (completeness check + payload) and RubricScoringPanel
-// (rendering) must work from the same ordered list.
-// ---------------------------------------------------------------------------
-const DEFAULT_CRITERIA = [
-  { id: 'clarity',                name: 'Clarity' },
-  { id: 'pacing',                 name: 'Pacing' },
-  { id: 'technical-vocabulary-use', name: 'Technical Vocabulary Use' },
-  { id: 'coherence',              name: 'Coherence' },
-]
-
-function normalizeCriteria(rubricConfig) {
-  const raw = Array.isArray(rubricConfig)
-    ? rubricConfig
-    : rubricConfig?.criteria
-
-  if (!Array.isArray(raw) || raw.length === 0) return DEFAULT_CRITERIA
-
-  return raw.slice(0, 4).map((c) => ({
-    id:   c.criterion_id ?? c.criterionId ?? c.id ?? c.criterion_name ?? c.name,
-    name: c.criterion_name ?? c.criterionName ?? c.name ?? String(c),
-  }))
-}
+import { normalizeCriteria } from '../../utils/rubric.js'
 
 function getStoredToken() {
   return sessionStorage.getItem('jwt_token') ?? sessionStorage.getItem('jwt')
