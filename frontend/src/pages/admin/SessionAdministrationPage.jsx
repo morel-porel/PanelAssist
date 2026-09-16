@@ -697,7 +697,7 @@ export default function SessionAdministrationPage() {
                     )
                   }
                   onRemove={(index) => removeRepeatableRow(setPanelistIds, index)}
-                  placeholder="Panelist user ID"
+                  placeholder="Panelist name (new or existing)"
                 />
 
                 <RepeatableRows

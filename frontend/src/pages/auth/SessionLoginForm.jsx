@@ -7,11 +7,39 @@ export default function SessionLoginForm() {
   const [sessionCode, setSessionCode] = useState("");
   const [password, setPassword] = useState("");
   const [panelistSlot, setPanelistSlot] = useState(0);
+  const [panelistSlots, setPanelistSlots] = useState([]);
+  const [slotsLoading, setSlotsLoading] = useState(false);
+  const [slotsError, setSlotsError] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
   const navigate = useNavigate();
   const setSession = useSessionStore((state) => state.setSessionData);
+
+  const loadPanelistSlots = async () => {
+    const trimmedCode = sessionCode.trim();
+    if (!trimmedCode) return;
+
+    setSlotsLoading(true);
+    setSlotsError("");
+
+    try {
+      const response = await axios.get("/api/auth/session-panelists", {
+        params: { session_code: trimmedCode },
+      });
+      const slots = response.data?.panelist_slots ?? [];
+      setPanelistSlots(slots);
+      setPanelistSlot(slots.length > 0 ? slots[0].slot : 0);
+      if (slots.length === 0) {
+        setSlotsError("No panelists are assigned to this session yet.");
+      }
+    } catch {
+      setPanelistSlots([]);
+      setSlotsError("Could not load panelists for this session code.");
+    } finally {
+      setSlotsLoading(false);
+    }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -74,6 +102,7 @@ export default function SessionLoginForm() {
               placeholder="e.g. DEF-2526-01"
               value={sessionCode}
               onChange={(e) => setSessionCode(e.target.value)}
+              onBlur={loadPanelistSlots}
               className="w-full border border-[#D5D3CC] rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#2E7D5E]"
               required
             />
@@ -101,16 +130,30 @@ export default function SessionLoginForm() {
               value={panelistSlot}
               onChange={(e) => setPanelistSlot(Number(e.target.value))}
               className="w-full border border-[#D5D3CC] rounded-md px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#2E7D5E]"
+              disabled={slotsLoading || panelistSlots.length === 0}
               required
             >
-              <option value={0}>Panelist 1</option>
-              <option value={1}>Panelist 2</option>
+              {panelistSlots.length === 0 ? (
+                <option value={0}>Enter session code above</option>
+              ) : (
+                panelistSlots.map((slot) => (
+                  <option key={slot.slot} value={slot.slot}>
+                    {slot.label}
+                  </option>
+                ))
+              )}
             </select>
+            {slotsLoading && (
+              <p className="mt-1 text-xs text-[#245f48]/60">Loading panelists...</p>
+            )}
+            {!slotsLoading && slotsError && (
+              <p className="mt-1 text-xs text-red-600">{slotsError}</p>
+            )}
           </div>
 
           <button
             type="button"
-            disabled={loading}
+            disabled={loading || panelistSlots.length === 0}
             onClick={handleSubmit}
             className="w-full bg-[#2E7D5E] hover:bg-[#245f48] text-white py-2 rounded-md text-sm font-semibold disabled:opacity-50 transition-colors"
           >

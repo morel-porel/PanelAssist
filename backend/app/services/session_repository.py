@@ -2,6 +2,7 @@
 from sqlalchemy.orm import Session as DBSession
 from app.models.session import Session, SessionPanelist
 from app.models.student import Student
+from app.models.user import User
 from app.models.rubric import (
     DEFAULT_RUBRIC_CRITERIA,
     DEFAULT_RUBRIC_TEMPLATE,
@@ -36,6 +37,20 @@ class SessionRepository:
             .order_by(Student.defense_order)
             .all()
         )
+
+    def get_ordered_panelists(self, session_id: str) -> list[tuple[str, str | None]]:
+        # Slot order must stay consistent between the pre-login slot list and login itself.
+        rows = (
+            self.db.query(SessionPanelist.panelist_id, User.name)
+            .outerjoin(User, SessionPanelist.panelist_id == User.user_id)
+            .filter(SessionPanelist.session_id == session_id)
+            .order_by(SessionPanelist.assigned_at.asc(), SessionPanelist.panelist_id.asc())
+            .all()
+        )
+        return [(panelist_id, name) for panelist_id, name in rows]
+
+    def get_ordered_panelist_ids(self, session_id: str) -> list[str]:
+        return [panelist_id for panelist_id, _ in self.get_ordered_panelists(session_id)]
 
     def get_rubric_config(self, rubric_id: str) -> dict | None:
         rubric = self.db.query(Rubric).filter(Rubric.rubric_id == rubric_id).first()
@@ -134,6 +149,25 @@ class SessionRepository:
         )
         return record.panelist_id if record else None
 
+    def resolve_or_create_panelist_id(self, identifier: str) -> str:
+        # Accept either an existing user_id (seeded/legacy) or a plain name to auto-provision.
+        existing_by_id = self.db.query(User).filter(User.user_id == identifier).first()
+        if existing_by_id:
+            return existing_by_id.user_id
+
+        existing_by_name = (
+            self.db.query(User)
+            .filter(User.name == identifier, User.role == "panelist")
+            .first()
+        )
+        if existing_by_name:
+            return existing_by_name.user_id
+
+        new_panelist = User(name=identifier, role="panelist", password_hash=None)
+        self.db.add(new_panelist)
+        self.db.flush()
+        return new_panelist.user_id
+
     def create_session(
         self,
         title: str,
@@ -160,10 +194,11 @@ class SessionRepository:
         self.db.flush()  # get session_id before committing
 
         for panelist_id in panelist_ids:
+            resolved_panelist_id = self.resolve_or_create_panelist_id(panelist_id)
             self.db.add(
                 SessionPanelist(
                     session_id=new_session.session_id,
-                    panelist_id=panelist_id,
+                    panelist_id=resolved_panelist_id,
                 )
             )
 

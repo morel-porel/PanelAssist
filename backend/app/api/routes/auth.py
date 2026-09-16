@@ -3,13 +3,39 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session as DBSession
 
 from app.db.base import get_db
-from app.models.session import SessionPanelist
 from app.models.rubric import MIN_RUBRIC_CRITERIA
-from app.schemas.auth import SessionLoginRequest, SessionLoginResponse, StudentInfo
+from app.schemas.auth import (
+    PanelistSlot,
+    SessionLoginRequest,
+    SessionLoginResponse,
+    SessionPanelistSlotsResponse,
+    StudentInfo,
+)
 from app.services.session_repository import SessionRepository
 from app.core.security import verify_password, create_session_jwt
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
+
+
+@router.get("/session-panelists", response_model=SessionPanelistSlotsResponse)
+def session_panelist_slots(session_code: str, db: DBSession = Depends(get_db)):
+    repo = SessionRepository(db)
+
+    session = repo.find_by_code(session_code)
+    if not session:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid code — try again",
+        )
+
+    panelists = repo.get_ordered_panelists(session.session_id)
+
+    return SessionPanelistSlotsResponse(
+        panelist_slots=[
+            PanelistSlot(slot=index, label=name or f"Panelist {index + 1}")
+            for index, (_panelist_id, name) in enumerate(panelists)
+        ]
+    )
 
 
 @router.post("/session-login", response_model=SessionLoginResponse)
@@ -58,15 +84,7 @@ def session_login(payload: SessionLoginRequest, db: DBSession = Depends(get_db))
         )
 
     # 5. Assign panelist identity from the selected login slot.
-    panelist_ids = [
-        row.panelist_id
-        for row in (
-            db.query(SessionPanelist)
-            .filter(SessionPanelist.session_id == session.session_id)
-            .order_by(SessionPanelist.assigned_at.asc(), SessionPanelist.panelist_id.asc())
-            .all()
-        )
-    ]
+    panelist_ids = repo.get_ordered_panelist_ids(session.session_id)
 
     if payload.panelist_slot is None:
         raise HTTPException(
