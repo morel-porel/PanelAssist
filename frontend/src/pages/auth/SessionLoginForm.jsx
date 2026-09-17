@@ -53,14 +53,16 @@ export default function SessionLoginForm() {
         panelist_slot: panelistSlot,
       });
 
-      const { jwt_token, session_id, panelist_id, rubric_config, student_list } =
+      const { jwt_token, session_id, panelist_id, panelist_name, rubric_config, student_list } =
         response.data;
+      const selectedPanelistSlot = panelistSlots.find((slot) => slot.slot === panelistSlot);
 
       sessionStorage.setItem("jwt", jwt_token);
       sessionStorage.setItem("jwt_token", jwt_token);
       setSession({
         sessionId: session_id,
         panelistId: panelist_id,
+        panelistName: panelist_name ?? selectedPanelistSlot?.label ?? null,
         defenseTitle: null,
         rubricConfig: rubric_config ?? [],
         studentList: student_list ?? [],

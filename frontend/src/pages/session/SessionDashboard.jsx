@@ -143,6 +143,7 @@ function SessionDashboard() {
   const storedSessionId     = useSessionStore((s) => s.sessionId)
   const sessionId           = routeSessionId ?? storedSessionId
   const panelistId          = useSessionStore((s) => s.panelistId)
+  const panelistName        = useSessionStore((s) => s.panelistName)
   const defenseTitle        = useSessionStore((s) => s.defenseTitle)
   const sessionTitle        = useSessionStore((s) => s.sessionTitle)
   const rubricConfig        = useSessionStore((s) => s.rubricConfig)
@@ -159,12 +160,16 @@ function SessionDashboard() {
   const setOverrideScores       = useSessionStore((s) => s.setOverrideScores)
   const sessionStatus           = useSessionStore((s) => s.sessionStatus)
   const setSessionStatus        = useSessionStore((s) => s.setSessionStatus)
+  const setSessionMetadata      = useSessionStore((s) => s.setSessionMetadata)
 
   const currentStudent     = studentList[currentStudentIndex]
   const currentStudentId   = getStudentId(currentStudent)
   const currentStudentName = getStudentName(currentStudent)
   const currentStudentSubmitted = hasSubmittedScore(currentStudent, submittedScores)
   const dashboardTitle = defenseTitle ?? sessionTitle ?? 'Untitled defense'
+  const panelistDashboardLabel = panelistName
+    ? `${panelistName} Dashboard`
+    : 'Panelist Dashboard'
   const isActive = sessionStatus === 'Active'
 
   // Stable criteria list shared between RubricScoringPanel and ScoreSubmitBar.
@@ -191,6 +196,27 @@ function SessionDashboard() {
         error?.response?.data?.detail ?? 'Unable to load session status',
       ))
   }, [sessionId, setSessionStatus])
+
+  useEffect(() => {
+    if (!sessionId || !panelistId || panelistName || !getStoredToken()) return
+
+    api.get(`/api/sessions/${sessionId}/panelists`)
+      .then((response) => {
+        const panelists = Array.isArray(response.data?.panelists)
+          ? response.data.panelists
+          : []
+        const currentPanelist = panelists.find(
+          (panelist) => String(panelist.panelist_id) === String(panelistId),
+        )
+
+        if (currentPanelist?.name) {
+          setSessionMetadata({ panelistName: currentPanelist.name })
+        }
+      })
+      .catch(() => {
+        // Keep the generic label; the dashboard should never expose raw ids here.
+      })
+  }, [panelistId, panelistName, sessionId, setSessionMetadata])
 
   useEffect(() => {
     const clearSessionStatusPoll = () => {
@@ -492,6 +518,9 @@ function SessionDashboard() {
           <span className="mt-2 inline-flex rounded-full border border-[#2E7D5E]/30 bg-[#2E7D5E]/10 px-3 py-1 text-xs font-semibold text-[#2E7D5E]">
             Status: {sessionStatus ?? 'Loading'}
           </span>
+          <div className="mt-3 ms-2 inline-flex rounded-md border border-[#D5D3CC] bg-[#F0EFEA] px-3 py-1 text-sm font-semibold text-[#245f48]">
+            {panelistDashboardLabel}
+          </div>
         </div>
         <div className="flex flex-col gap-3 lg:items-end">
           <div className="flex max-w-full flex-col gap-2 lg:items-end">
