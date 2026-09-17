@@ -66,6 +66,21 @@ function normalizeList(items) {
   return items.map((item) => item.trim()).filter(Boolean)
 }
 
+function hasDuplicateNames(items) {
+  const seenNames = new Set()
+
+  return items.some((item) => {
+    const normalizedName = item.toLowerCase()
+
+    if (seenNames.has(normalizedName)) {
+      return true
+    }
+
+    seenNames.add(normalizedName)
+    return false
+  })
+}
+
 function hasUsableCriteria(rubricConfig) {
   return Array.isArray(rubricConfig?.criteria) &&
     rubricConfig.criteria.length >= MIN_RUBRIC_CRITERIA
@@ -429,6 +444,18 @@ export default function SessionAdministrationPage() {
     event.preventDefault()
 
     if (!canSubmit || isSubmitting) {
+      return
+    }
+
+    if (hasDuplicateNames(normalizeList(panelistIds))) {
+      setFieldErrors((current) => ({
+        ...current,
+        panelist_ids:
+          'Duplicate panelist name - each panelist needs a distinct name to avoid slot collisions.',
+      }))
+      setErrorMessage(
+        'Duplicate panelist name - each panelist needs a distinct name to avoid slot collisions.',
+      )
       return
     }
 
