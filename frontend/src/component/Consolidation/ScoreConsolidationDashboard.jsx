@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import api from '../../api/axios'
 import ConsolidationScoreGrid from './ConsolidationScoreGrid'
 import SubmissionCountBadge from './SubmissionCountBadge'
+import { buildInitialConsolidationView, receiveScoreUpdate, hydrateViews, submissionStatus } from './consolidationState.js'
 
 const MAX_RECONNECT_ATTEMPTS = 3
 const RECONNECT_DELAYS_MS = [1000, 2000, 4000]
@@ -73,46 +74,12 @@ function getStudentIdFromSummary(student) {
   return student?.student_id ?? student?.id ?? student?.studentId ?? null
 }
 
-function buildInitialConsolidationView(sessionId, summaryData, fallbackStudentId) {
-  const students = Array.isArray(summaryData?.students) ? summaryData.students : []
-  if (students.length === 0) {
-    return null
-  }
-
-  const targetStudent = students.find(
-    (student) => String(getStudentIdFromSummary(student)) === String(fallbackStudentId),
-  ) ?? students[0]
-
-  if (!targetStudent) {
-    return null
-  }
-
-  const criteria = (targetStudent.criteria ?? []).map((criterion) => ({
-    criterion: criterion.criterion_name,
-    scores: (criterion.panelist_scores ?? []).map((score) => ({
-      panelist_id: score.panelist_id,
-      final_score: score.final_score ?? null,
-      suggestion_score: score.suggestion_score ?? null,
-      override_flag: score.override_flag ?? false,
-      submission_state: score.submission_state,
-      panelist_name: score.panelist_name,
-    })),
-  }))
-
-  return {
-    session_id: sessionId,
-    student_id: getStudentIdFromSummary(targetStudent),
-    submission_count: targetStudent.submission_count ?? 0,
-    total_panelists: targetStudent.total_panelists ?? 0,
-    criteria,
-  }
-}
-
 function ScoreConsolidationDashboard({ sessionId, students = [] }) {
-  const [consolidationView, setConsolidationView] = useState(null)
+  const [viewsByStudent, setViewsByStudent] = useState({})
+  const [selectedStudentId, setSelectedStudentId] = useState(null)
+  const consolidationView = viewsByStudent[selectedStudentId] ?? null
   const [assignedPanelists, setAssignedPanelists] = useState([])
   const [summaryStudents, setSummaryStudents] = useState([])
-  const [summaryData, setSummaryData] = useState(null)
   const [initialLoadError, setInitialLoadError] = useState(null)
   const [submissionError, setSubmissionError] = useState(null)
   const [wsStatus, setWsStatus] = useState('connecting')
@@ -151,16 +118,8 @@ function ScoreConsolidationDashboard({ sessionId, students = [] }) {
   const visibleWsStatus = sessionId ? wsStatus : 'disconnected'
 
   const handleSelectStudent = useCallback((studentId) => {
-    if (studentId === null || studentId === undefined || !summaryData) {
-      return
-    }
-
-    const hydratedView = buildInitialConsolidationView(sessionId, summaryData, studentId)
-    if (hydratedView) {
-      setConsolidationView(hydratedView)
-      setInitialLoadError(null)
-    }
-  }, [sessionId, summaryData])
+    if (viewsByStudent[studentId]) setSelectedStudentId(studentId)
+  }, [viewsByStudent])
 
   const scheduleReconnect = useCallback((connect) => {
     if (closedByUnmountRef.current || reconnectScheduledRef.current) {
@@ -202,7 +161,8 @@ function ScoreConsolidationDashboard({ sessionId, students = [] }) {
         return
       }
 
-      setConsolidationView(parsedEvent.payload)
+      if (parsedEvent.payload.session_id !== sessionId) return
+      setViewsByStudent((current) => receiveScoreUpdate(current, parsedEvent.payload))
       return
     }
 
@@ -212,6 +172,7 @@ function ScoreConsolidationDashboard({ sessionId, students = [] }) {
         return
       }
 
+      if (parsedEvent.payload.session_id !== sessionId) return
       setSubmissionError(parsedEvent.payload)
       window.clearTimeout(errorClearTimerRef.current)
       errorClearTimerRef.current = window.setTimeout(() => {
@@ -221,19 +182,22 @@ function ScoreConsolidationDashboard({ sessionId, students = [] }) {
     }
 
     console.warn('Ignoring unrecognized consolidation WebSocket event type', parsedEvent?.type)
-  }, [])
+  }, [sessionId])
 
   useEffect(() => {
     if (!sessionId) {
       return
     }
 
+    let cancelled = false
+
     api.get(`/api/sessions/${sessionId}/panelists`)
-      .then((res) => setAssignedPanelists(res.data.panelists ?? []))
+      .then((res) => { if (!cancelled) setAssignedPanelists(res.data.panelists ?? []) })
       .catch(() => {})
 
     api.get(`/api/reports/sessions/${sessionId}/summary`)
       .then((res) => {
+        if (cancelled) return
         const summary = res.data ?? {}
         const nextSummaryStudents = Array.isArray(summary.students) ? summary.students : []
         const nextStudentId = nextSummaryStudents[0]?.student_id ?? null
@@ -242,26 +206,21 @@ function ScoreConsolidationDashboard({ sessionId, students = [] }) {
           nextSummaryStudents.map((student) => ({
             student_id: getStudentIdFromSummary(student),
             student_name: student.name,
-            status: student.submission_state === 'Submitted' ? 'active' : 'pending',
           })),
         )
-        setSummaryData(summary)
-
-        const hydratedView = buildInitialConsolidationView(sessionId, summary, nextStudentId)
-        if (hydratedView) {
-          setConsolidationView(hydratedView)
-          setInitialLoadError(null)
-        } else {
-          setConsolidationView(null)
-          setInitialLoadError('No persisted score data found for this session.')
-        }
+        const summaryViews = Object.fromEntries(nextSummaryStudents.map((student) => [
+          student.student_id, buildInitialConsolidationView(sessionId, summary, student.student_id),
+        ]))
+        setViewsByStudent((current) => hydrateViews(summaryViews, current))
+        setSelectedStudentId((current) => current ?? nextStudentId)
+        setInitialLoadError(nextSummaryStudents.length ? null : 'No persisted score data found for this session.')
       })
       .catch(() => {
+        if (cancelled) return
         setSummaryStudents([])
-        setSummaryData(null)
-        setConsolidationView(null)
         setInitialLoadError('Could not load the persisted session summary.')
       })
+    return () => { cancelled = true }
   }, [sessionId])
 
   useEffect(() => {
@@ -347,10 +306,8 @@ function ScoreConsolidationDashboard({ sessionId, students = [] }) {
           <nav className="space-y-1" aria-label="Students in session">
             {effectiveStudents.map((student) => {
               const studentId = getStudentId(student)
-              // Once a student is selected for viewing, the highlight follows the selection, not the live-defense pointer.
-              const isActive = consolidationView?.student_id
-                ? String(studentId) === String(consolidationView.student_id)
-                : student.status === 'active'
+              const isActive = selectedStudentId !== null &&
+                String(studentId) === String(selectedStudentId)
 
               return (
                 <button
@@ -360,7 +317,8 @@ function ScoreConsolidationDashboard({ sessionId, students = [] }) {
                       ? 'bg-[#2E7D5E] text-sm font-semibold text-white'
                       : 'border border-[#D5D3CC] text-sm text-[#245f48]/70 hover:bg-[#F0EFEA]',
                   ].join(' ')}
-                  disabled={studentId === null || !summaryData}
+                  disabled={!viewsByStudent[studentId]}
+                  aria-pressed={Boolean(isActive)}
                   key={studentId ?? getStudentName(student)}
                   onClick={() => handleSelectStudent(studentId)}
                   type="button"
@@ -376,7 +334,7 @@ function ScoreConsolidationDashboard({ sessionId, students = [] }) {
                         : 'border border-[#D5D3CC] text-[#245f48]/50',
                     ].join(' ')}
                   >
-                    {isActive ? 'Active' : 'Pending'}
+                    {submissionStatus(viewsByStudent[studentId])}
                   </span>
                 </button>
               )

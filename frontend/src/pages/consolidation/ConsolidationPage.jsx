@@ -24,10 +24,10 @@ function ConsolidationPage() {
   const studentList = useSessionStore((state) => state.studentList)
   const currentStudentIndex = useSessionStore((state) => state.currentStudentIndex)
 
-  const sessionId = storedSessionId ?? params.sessionId
+  const sessionId = params.sessionId ?? storedSessionId
   const students = useMemo(
-    () => studentList.map((student, index) => normalizeStudent(student, index, currentStudentIndex)),
-    [currentStudentIndex, studentList],
+    () => (storedSessionId === sessionId ? studentList : []).map((student, index) => normalizeStudent(student, index, currentStudentIndex)),
+    [currentStudentIndex, studentList, storedSessionId, sessionId],
   )
 
   return (
@@ -45,6 +45,7 @@ function ConsolidationPage() {
         </div>
       ) : null}
       <ScoreConsolidationDashboard
+        key={sessionId}
         sessionId={sessionId}
         students={students}
       />
