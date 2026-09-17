@@ -18,6 +18,7 @@ class SessionLoginResponse(BaseModel):
     jwt_token: str
     session_id: str
     panelist_id: str
+    panelist_name: str
     rubric_config: dict | None
     student_list: list[StudentInfo]
 

@@ -84,7 +84,8 @@ def session_login(payload: SessionLoginRequest, db: DBSession = Depends(get_db))
         )
 
     # 5. Assign panelist identity from the selected login slot.
-    panelist_ids = repo.get_ordered_panelist_ids(session.session_id)
+    panelists = repo.get_ordered_panelists(session.session_id)
+    panelist_ids = [panelist_id for panelist_id, _name in panelists]
 
     if payload.panelist_slot is None:
         raise HTTPException(
@@ -98,7 +99,8 @@ def session_login(payload: SessionLoginRequest, db: DBSession = Depends(get_db))
             detail="Invalid panelist selection",
         )
 
-    panelist_id = panelist_ids[payload.panelist_slot]
+    panelist_id, panelist_name = panelists[payload.panelist_slot]
+    panelist_display_name = panelist_name or f"Panelist {payload.panelist_slot + 1}"
 
     # 6. Issue JWT
     token = create_session_jwt(
@@ -112,6 +114,7 @@ def session_login(payload: SessionLoginRequest, db: DBSession = Depends(get_db))
         jwt_token=token,
         session_id=session.session_id,
         panelist_id=panelist_id,
+        panelist_name=panelist_display_name,
         rubric_config=rubric_config,
         student_list=student_list,
     )

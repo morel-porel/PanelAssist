@@ -8,6 +8,7 @@ const SUBMITTED_SCORES_STORAGE_KEY = 'submittedScores'
 const initialState = {
   sessionId: null,
   panelistId: null,
+  panelistName: null,
   defenseTitle: null,
   sessionTitle: null,
   sessionStatus: null,
@@ -32,6 +33,7 @@ const normalizeStudent = (student) => ({
 const normalizeSessionData = (data) => ({
   sessionId: data.sessionId ?? data.session_id ?? null,
   panelistId: data.panelistId ?? data.panelist_id ?? null,
+  panelistName: data.panelistName ?? data.panelist_name ?? null,
   defenseTitle: data.defenseTitle ?? data.defense_title ?? null,
   sessionTitle: data.sessionTitle ?? data.session_title ?? null,
   sessionStatus: data.sessionStatus ?? data.session_status ?? data.status ?? null,
@@ -184,6 +186,7 @@ const useSessionStore = create((set) => ({
       const nextSessionData = {
         sessionId: data.sessionId ?? state.sessionId,
         panelistId: data.panelistId ?? state.panelistId,
+        panelistName: data.panelistName ?? data.panelist_name ?? state.panelistName,
         defenseTitle: data.defenseTitle ?? state.defenseTitle,
         sessionTitle: data.sessionTitle ?? state.sessionTitle,
         sessionStatus: data.sessionStatus ?? state.sessionStatus,
