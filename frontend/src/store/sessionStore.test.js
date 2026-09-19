@@ -32,6 +32,33 @@ function initializeTwoStudents() {
   })
 }
 
+test('human reasons restore A -> B -> A drafts and survive local reload', () => {
+  initializeTwoStudents()
+  const store = useSessionStore.getState()
+  store.setReasonDrafts({ novelty: 'A: original contribution\nwith evidence' })
+  store.setCurrentStudentIndex(1)
+  assert.deepEqual(useSessionStore.getState().reasonDrafts, {})
+  store.setReasonDrafts({ novelty: 'B: different explanation' })
+  store.setCurrentStudentIndex(0)
+  assert.equal(useSessionStore.getState().reasonDrafts.novelty, 'A: original contribution\nwith evidence')
+  store.restoreFromStorage()
+  assert.equal(useSessionStore.getState().reasonDrafts.novelty, 'A: original contribution\nwith evidence')
+})
+
+test('server restoration keeps submitted reasons attached to the correct student and criterion', () => {
+  initializeTwoStudents()
+  const store = useSessionStore.getState()
+  store.setCurrentStudentIndex(1)
+  store.setReasonDrafts({ depth: 'B unsaved draft' })
+  store.restoreSubmittedAssessment('student-a', [{ criterion: 'Technical Depth', value: 4, reason: 'Saved A reason' }], [{ id: 'depth', name: 'Technical Depth' }])
+  assert.equal(useSessionStore.getState().reasonDrafts.depth, 'B unsaved draft')
+  store.setCurrentStudentIndex(0)
+  assert.equal(useSessionStore.getState().reasonDrafts.depth, 'Saved A reason')
+  assert.equal(useSessionStore.getState().overrideScores.depth, 4)
+  store.setSessionData({ sessionId: 'other', studentList: [] })
+  assert.deepEqual(useSessionStore.getState().reasonDraftsByStudent, {})
+})
+
 test('custom scores, suggestions and submissions remain student-specific', () => {
   initializeTwoStudents()
   const store = useSessionStore.getState()

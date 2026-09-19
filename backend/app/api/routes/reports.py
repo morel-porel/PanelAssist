@@ -2,7 +2,7 @@ import csv
 import io
 import json
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from fastapi.responses import StreamingResponse
 from sqlalchemy import String, cast, inspect
 from sqlalchemy.orm import Session as DBSession
@@ -46,6 +46,7 @@ CSV_HEADERS = [
     "panelist_name",
     "submission_state",
     "final_score",
+    "reason",
     "suggestion_score",
     "override_flag",
     "submitted_at",
@@ -62,10 +63,12 @@ CSV_HEADERS = [
     response_model=ConsolidatedReportSummary,
 )
 def get_consolidated_summary(
+    response: Response,
     access: dict = Depends(require_session_access),
     db: DBSession = Depends(get_db),
 ) -> ConsolidatedReportSummary:
-    return build_consolidated_report_summary(db, access["session"])
+    response.headers["Cache-Control"] = "no-store"
+    return build_consolidated_report_summary(db, access["session"], viewer=access)
 
 
 @router.get("/sessions/{session_id}/csv")
@@ -73,7 +76,7 @@ def export_consolidated_summary_csv(
     access: dict = Depends(require_session_access),
     db: DBSession = Depends(get_db),
 ) -> StreamingResponse:
-    summary = build_consolidated_report_summary(db, access["session"])
+    summary = build_consolidated_report_summary(db, access["session"], viewer=access)
     csv_buffer = io.StringIO()
     writer = csv.DictWriter(csv_buffer, fieldnames=CSV_HEADERS)
     writer.writeheader()
@@ -86,6 +89,7 @@ def export_consolidated_summary_csv(
         iter([csv_buffer.getvalue()]),
         media_type="text/csv",
         headers={
+            "Cache-Control": "no-store",
             "Content-Disposition": f'attachment; filename="{filename}"',
         },
     )
@@ -94,6 +98,7 @@ def export_consolidated_summary_csv(
 def build_consolidated_report_summary(
     db: DBSession,
     session,
+    viewer: dict | None = None,
 ) -> ConsolidatedReportSummary:
     session_id = session.session_id
     repo = SessionRepository(db)
@@ -127,8 +132,11 @@ def build_consolidated_report_summary(
             student_id=student.student_id,
         )
 
+        details_visible = viewer is None or viewer["role"] == "session_admin" or viewer["user_id"] in submitted_panelists
+
         student_summaries.append(
             ReportStudentSummary(
+                details_visible=details_visible,
                 student_id=student.student_id,
                 name=student.name,
                 defense_order=student.defense_order,
@@ -162,7 +170,7 @@ def build_consolidated_report_summary(
                             )
                         ],
                     )
-                    for criterion in criteria
+                    for criterion in (criteria if details_visible else [])
                 ],
             )
         )
@@ -360,7 +368,7 @@ def _completed_panelists(
     completed_panelists = set()
     for panelist in panelists:
         panelist_id = panelist["panelist_id"]
-        has_all_scores = all(
+        has_all_scores = bool(criteria) and all(
             (student_id, panelist_id, criterion_name) in score_map
             for criterion_name in criteria
         )
@@ -390,6 +398,7 @@ def _panelist_score_projection(
         panelist_name=panelist["name"],
         submission_state=SUBMITTED if consolidated_score else PENDING,
         final_score=consolidated_score.final_score if consolidated_score else None,
+        reason=(consolidated_score.source_score.reason if consolidated_score and getattr(consolidated_score, "source_score", None) else None),
         suggestion_score=panelist_score.suggestion_score if panelist_score else None,
         override_flag=panelist_score.override_flag if panelist_score else None,
         submitted_at=consolidated_score.submitted_at if consolidated_score else None,
@@ -447,6 +456,7 @@ def _summary_csv_rows(summary: ConsolidatedReportSummary) -> list[dict[str, obje
                         "panelist_name": panelist_score.panelist_name,
                         "submission_state": panelist_score.submission_state,
                         "final_score": _csv_value(panelist_score.final_score),
+                        "reason": _csv_reason(panelist_score.reason),
                         "suggestion_score": _csv_value(panelist_score.suggestion_score),
                         "override_flag": _csv_value(panelist_score.override_flag),
                         "submitted_at": _csv_value(panelist_score.submitted_at),
@@ -485,3 +495,9 @@ def _csv_value(value):
     if hasattr(value, "isoformat"):
         return value.isoformat()
     return value
+
+
+def _csv_reason(value):
+    if not value:
+        return ""
+    return "'" + value if value.lstrip().startswith(("=", "+", "-", "@")) else value

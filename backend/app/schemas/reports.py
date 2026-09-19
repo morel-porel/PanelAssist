@@ -33,6 +33,7 @@ class ReportSuggestionInfo(BaseModel):
 
 
 class ReportPanelistScore(BaseModel):
+    reason: str | None = None
     panelist_id: str
     panelist_name: str
     submission_state: str
@@ -51,6 +52,7 @@ class ReportCriterionSummary(BaseModel):
 
 
 class ReportStudentSummary(BaseModel):
+    details_visible: bool = True
     student_id: str
     name: str
     defense_order: int

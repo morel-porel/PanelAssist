@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import ScoreConfirmationModal from '../../component/ui/ScoreConfirmationModal'
 import api from '../../api/axios'
 import useSessionStore from '../../store/sessionStore'
 import { hasStudentId } from '../../utils/studentId.js'
@@ -20,6 +21,7 @@ export default function ScoreSubmitBar({
   studentName,
   studentId,
   overrideScores = {},
+  reasonDrafts = {},
   criteria = [],
   isSubmitted = false,
   onSubmitAttempt,
@@ -30,6 +32,7 @@ export default function ScoreSubmitBar({
   const recordSubmission = useSessionStore((state) => state.recordSubmission)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState('')
+  const [reviewPayload, setReviewPayload] = useState(null)
 
   const isValidScore = (value) => {
     if (value === null || value === undefined || value === '') return false
@@ -51,6 +54,7 @@ export default function ScoreSubmitBar({
     const scores = criteria.map((criterion) => ({
       criterion: criterion.name,
       value: Number(overrideScores[criterion.id]),
+      reason: reasonDrafts[criterion.id]?.trim() || null,
     }))
 
     const payload = {
@@ -60,14 +64,23 @@ export default function ScoreSubmitBar({
       scores,
     }
 
+    setReviewPayload(payload)
+  }
+
+  const confirmSubmission = async () => {
+    if (!reviewPayload || isSubmitting) return
+    const payload = reviewPayload
+    const scores = payload.scores
     try {
       setIsSubmitting(true)
       await api.post('/api/scores/submit', payload)
 
       recordSubmission(payload.student_id, scores)
+      setReviewPayload(null)
 
       onSuccess?.({ studentName, criteriaCount: criteria.length })
     } catch (err) {
+      setReviewPayload(null)
       setSubmitError(getSubmitErrorMessage(err))
       console.error('Score submission failed:', err?.response?.data ?? err)
     } finally {
@@ -76,6 +89,10 @@ export default function ScoreSubmitBar({
   }
 
   return (
+    <>
+    <ScoreConfirmationModal isOpen={Boolean(reviewPayload)} studentName={studentName}
+      reviewScores={reviewPayload?.scores} onConfirm={confirmSubmission}
+      isSubmitting={isSubmitting} onDone={() => setReviewPayload(null)} />
     <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-[#D5D3CC] bg-white px-6 py-4">
       <p className="text-sm italic text-[#245f48]/75">
         Suggestions only - panelist decides final
@@ -115,5 +132,6 @@ export default function ScoreSubmitBar({
         </button>
       </div>
     </footer>
+    </>
   )
 }

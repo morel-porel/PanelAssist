@@ -13,6 +13,9 @@ function normalizeScore(value) {
 
 export default function CriterionRow({
   criterionName,
+  reason = '',
+  onReasonChange,
+  readOnly = false,
   suggestionSupported = true,
   suggestionValue,
   isInsufficient = false,
@@ -82,6 +85,7 @@ export default function CriterionRow({
               'h-10 w-20 rounded-md border bg-white px-2 text-center text-sm font-semibold text-[#245f48] outline-none focus:ring-2 focus:ring-[#2E7D5E]/30',
               isRequired ? 'border-red-400' : 'border-[#D5D3CC]',
             ].join(' ')}
+            disabled={readOnly}
             max="5"
             min="1"
             onChange={(event) => onOverrideChange(event.target.value)}
@@ -91,6 +95,18 @@ export default function CriterionRow({
           />
         </label>
       </div>
+      <details className="mt-3 text-sm text-[#245f48]" open={reason ? true : undefined}>
+        <summary className="cursor-pointer">Your explanation (optional)</summary>
+        <label className="mt-2 block">
+          <span className="sr-only">{criterionName} explanation (optional)</span>
+          <textarea aria-label={`${criterionName} explanation (optional)`} rows={2}
+            maxLength={1000} value={reason} disabled={readOnly}
+            onChange={(event) => onReasonChange?.(event.target.value)}
+            className="mt-1 w-full resize-y rounded border border-[#D5D3CC] p-2"
+            placeholder="Your academic judgment, in your own words" />
+        </label>
+        <span className="text-xs">{reason.length}/1000 characters · Written by you</span>
+      </details>
     </div>
   )
 }

@@ -8,6 +8,18 @@ const view = (studentId, score, count = 1) => ({
   criteria: [{ criterion: 'Research Novelty', scores: [{ panelist_id: 'panelist-1', final_score: score }] }],
 })
 
+test('authorized summary preserves human reason mapping and explicit visibility', () => {
+  const summary = { students: [{ student_id: 'a', details_visible: true, criteria: [{
+    criterion_name: 'Technical Depth', panelist_scores: [{ panelist_id: 'p', final_score: 4, reason: 'Human reason' }],
+  }] }] }
+  const result = buildInitialConsolidationView('s', summary, 'a')
+  assert.equal(result.details_visible, true)
+  assert.equal(result.criteria[0].scores[0].reason, 'Human reason')
+  const protectedSummary = { students: [{ student_id: 'b', details_visible: false, criteria: [] }] }
+  assert.equal(buildInitialConsolidationView('s', protectedSummary, 'b').details_visible, false)
+  assert.deepEqual(buildInitialConsolidationView('s', protectedSummary, 'b').criteria, [])
+})
+
 test('updates keep each student latest scores available when switching back', () => {
   const original = { a: view('a', 4), b: view('b', 3) }
   const updated = receiveScoreUpdate(original, view('b', 5, 2))

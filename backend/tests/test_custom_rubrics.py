@@ -54,6 +54,7 @@ class CustomRubricTests(unittest.TestCase):
                 yield db
         self.app.dependency_overrides[get_db] = database
         self.client = TestClient(self.app)
+        self.panelist_keys = {}
         self.admin = {'Authorization': 'Bearer ' + create_admin_jwt('admin', 'Admin')}
 
     def tearDown(self):
@@ -86,8 +87,18 @@ class CustomRubricTests(unittest.TestCase):
         return session_id
 
     def login(self, slot=0):
+        with self.factory() as db:
+            repo = SessionRepository(db)
+            session = repo.find_by_code('CUSTOM')
+            sid = session.session_id
+            pid = repo.get_ordered_panelist_ids(sid)[slot]
+        if pid not in self.panelist_keys:
+            issued = self.client.post(f'/api/sessions/{sid}/panelists/{pid}/credential', headers=self.admin)
+            self.assertEqual(issued.status_code, 200, issued.text)
+            self.panelist_keys[pid] = issued.json()['access_code']
         response = self.client.post('/api/auth/session-login', json={
             'session_code': 'CUSTOM', 'password': 'password', 'panelist_slot': slot,
+            'panelist_key': self.panelist_keys[pid],
         })
         self.assertEqual(response.status_code, 200, response.text)
         return response.json()

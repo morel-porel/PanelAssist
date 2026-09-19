@@ -7,6 +7,8 @@ from app.core.security import decode_session_jwt
 from app.db.base import get_db
 from app.models.session import Session, SessionPanelist
 
+from app.services.panelist_credentials import require_current_panelist_token
+
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
@@ -51,6 +53,9 @@ def authorize_session_access(
             detail="You are not authorized to access this session",
         )
 
+    if role != "session_admin":
+        require_current_panelist_token(db, payload, session_id, user_id)
+
     return {"session": session, "user_id": user_id, "role": role or "panelist", "payload": payload}
 
 
@@ -60,57 +65,9 @@ def _verify_document_access(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     db: DBSession = Depends(get_db),
 ) -> dict:
-    if credentials is None or credentials.scheme.lower() != "bearer":
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Missing bearer token",
-        )
+    access = authorize_session_access(session_id=session_id, credentials=credentials, db=db)
+    return {"session_id": session_id, "panelist_id": access["user_id"]}
 
-    try:
-        payload = decode_session_jwt(credentials.credentials)
-    except JWTError:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid bearer token",
-        ) from None
-
-    panelist_id = payload.get("panelist_id") or payload.get("sub")
-    token_session_id = payload.get("session_id")
-
-    if token_session_id and token_session_id != session_id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Token does not grant access to this session",
-        )
-
-    session = db.query(Session).filter(Session.session_id == session_id).first()
-    if not session:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Session not found",
-        )
-    
-    is_assigned = (
-        db.query(SessionPanelist)
-        .filter(
-            SessionPanelist.session_id == session_id,
-            SessionPanelist.panelist_id == panelist_id,
-        )
-        .first()
-        is not None
-    )
-    is_creator = session.created_by == panelist_id
-
-    if not panelist_id or not (is_assigned or is_creator):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Panelist is not assigned to this session",
-        )
-
-    return {
-        "session_id": session_id,
-        "panelist_id": panelist_id,
-    }
 
 
 def document_access_gate(

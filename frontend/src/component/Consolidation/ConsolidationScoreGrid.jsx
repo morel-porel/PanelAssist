@@ -20,9 +20,15 @@ function ScoreCell({ score }) {
   }
 
   return (
-    <span className="inline-flex items-center rounded-full bg-[#2E7D5E] px-3 py-1 text-xs font-semibold text-white">
-      {score.final_score} / 5
-    </span>
+    <div>
+      <span className="inline-flex items-center rounded-full bg-[#2E7D5E] px-3 py-1 text-xs font-semibold text-white">
+        {score.final_score} / 5
+      </span>
+      {score.reason ? <details className="mt-2 max-w-xs text-left text-xs text-[#245f48]">
+        <summary className="cursor-pointer underline">View explanation</summary>
+        <p className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-words">{score.reason}</p>
+      </details> : <p className="mt-2 text-xs text-[#245f48]/65">No explanation provided</p>}
+    </div>
   )
 }
 

@@ -1,7 +1,8 @@
 # backend/app/models/consolidated_score.py
 import uuid
 
-from sqlalchemy import Column, Float, String, TIMESTAMP, UniqueConstraint
+from sqlalchemy import Column, Float, String, TIMESTAMP, UniqueConstraint, ForeignKey
+from sqlalchemy.orm import relationship
 
 from app.db.database import Base
 
@@ -24,4 +25,6 @@ class ConsolidatedScore(Base):
     panelist_id = Column(String, nullable=False)
     criterion = Column(String(100), nullable=False)
     final_score = Column(Float, nullable=False)
+    source_score_id = Column(String, ForeignKey("panelist_scores.score_id"), nullable=True)
+    source_score = relationship("PanelistScore")
     submitted_at = Column(TIMESTAMP, nullable=False)

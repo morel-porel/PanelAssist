@@ -15,6 +15,7 @@ class ConsolidatedScoreRead(BaseModel):
 
 
 class ConsolidationPanelistScore(BaseModel):
+    reason: str | None = None
     panelist_id: str
     final_score: float
 

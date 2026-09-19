@@ -25,12 +25,13 @@ def hash_password(plain_password: str) -> str:
     salt = bcrypt.gensalt()
     return bcrypt.hashpw(plain_password.encode('utf-8'), salt).decode('utf-8')
 
-def create_session_jwt(session_id: str, panelist_id: str, rubric_config: dict | None, student_list: list[dict]) -> str:
+def create_session_jwt(session_id: str, panelist_id: str, rubric_config: dict | None, student_list: list[dict], *, credential_version: int | None = None) -> str:
     expire = datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     payload = {
         "sub": panelist_id,
         "session_id": session_id,
         "panelist_id": panelist_id,
+        "credential_version": credential_version,
         "rubric_config": rubric_config,
         "student_list": student_list,
         "exp": expire,

@@ -17,6 +17,7 @@ export function buildInitialConsolidationView(sessionId, summaryData, fallbackSt
     scores: (criterion.panelist_scores ?? []).map((score) => ({
       panelist_id: score.panelist_id,
       final_score: score.final_score ?? null,
+      reason: score.reason ?? null,
       suggestion_score: score.suggestion_score ?? null,
       override_flag: score.override_flag ?? false,
       submission_state: score.submission_state,
@@ -25,6 +26,7 @@ export function buildInitialConsolidationView(sessionId, summaryData, fallbackSt
   }))
 
   return {
+    details_visible: targetStudent.details_visible === true,
     session_id: sessionId,
     student_id: targetStudent.student_id,
     submission_count: targetStudent.submission_count ?? 0,

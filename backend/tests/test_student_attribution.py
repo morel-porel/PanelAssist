@@ -66,7 +66,7 @@ class StudentAttributionTests(unittest.TestCase):
         self.db.flush()
         self.db.add_all(
             [
-                SessionPanelist(session_id="session-a", panelist_id="panelist-1"),
+                SessionPanelist(session_id="session-a", panelist_id="panelist-1", credential_hash="test-only", credential_version=1),
                 Student(student_id="student-a", session_id="session-a", name="A", defense_order=1),
                 Student(student_id="student-b", session_id="session-a", name="B", defense_order=2),
                 Student(student_id="student-other", session_id="session-b", name="Other", defense_order=1),
@@ -85,6 +85,7 @@ class StudentAttributionTests(unittest.TestCase):
             panelist_id="panelist-1",
             rubric_config=None,
             student_list=[],
+            credential_version=1,
         )
         self.credentials = Mock(scheme="Bearer", credentials=token)
 

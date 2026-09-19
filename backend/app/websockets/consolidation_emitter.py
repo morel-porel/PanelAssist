@@ -37,8 +37,8 @@ class ConsolidationWebSocketEmitter:
         await self._broadcast(
             session_id,
             {
-                "type": "score_update",
-                "payload": consolidation_view.model_dump(mode="json"),
+                "type": "consolidation_changed",
+                "payload": {"session_id": session_id, "student_id": consolidation_view.student_id},
             },
         )
 

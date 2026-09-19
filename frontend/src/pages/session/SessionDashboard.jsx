@@ -152,6 +152,9 @@ function SessionDashboard() {
   const currentStudentIndex = useSessionStore((s) => s.currentStudentIndex)
   const transcriptBuffer    = useSessionStore((s) => s.transcriptBuffer)
   const scoreSuggestions    = useSessionStore((s) => s.scoreSuggestions)
+  const reasonDrafts = useSessionStore((s) => s.reasonDrafts)
+  const setReasonDrafts = useSessionStore((s) => s.setReasonDrafts)
+  const restoreSubmittedAssessment = useSessionStore((s) => s.restoreSubmittedAssessment)
   const overrideScores      = useSessionStore((s) => s.overrideScores)
   const submittedScores     = useSessionStore((s) => s.submittedScores)
   const appendTranscriptSegmentForStudent = useSessionStore((s) => s.appendTranscriptSegmentForStudent)
@@ -179,6 +182,25 @@ function SessionDashboard() {
     { id: 'verification', label: 'Document Verification' },
   ]
   const criteria = useMemo(() => normalizeCriteria(rubricConfig), [rubricConfig])
+
+  useEffect(() => {
+    if (!sessionId || !panelistId || !getStoredToken()) return
+    let cancelled = false
+    api.get(`/api/reports/sessions/${sessionId}/summary`).then(({ data }) => {
+      if (cancelled) return
+      for (const student of data.students ?? []) {
+        if (!student.details_visible) continue
+        const scores = (student.criteria ?? []).map((criterion) => {
+          const own = criterion.panelist_scores.find((score) => score.panelist_id === panelistId)
+          return { criterion: criterion.criterion_name, value: own?.final_score, reason: own?.reason }
+        })
+        if (scores.length && scores.every((score) => score.value != null)) {
+          restoreSubmittedAssessment(student.student_id, scores, criteria)
+        }
+      }
+    }).catch(() => { /* Consolidation provides retry/error feedback; keep local drafts. */ })
+    return () => { cancelled = true }
+  }, [sessionId, panelistId, criteria, restoreSubmittedAssessment])
 
   // ------------------------------------------------------------------
   // Auth guard
@@ -669,6 +691,9 @@ function SessionDashboard() {
               <RubricScoringPanel
                 onScoresChange={handleScoresChange}
                 overrideScores={overrideScores}
+                reasonDrafts={reasonDrafts}
+                onReasonsChange={setReasonDrafts}
+                readOnly={currentStudentSubmitted}
                 rubricConfig={rubricConfig}
                 scoreSuggestions={scoreSuggestions}
                 submitAttempted={submitAttempted}
@@ -696,10 +721,11 @@ function SessionDashboard() {
       </main>}
 
       {/* Bottom bar — replaces ScoreSubmitBarStub */}
-      {isActive && hasStudentId(currentStudentId) && <ScoreSubmitBar
+      {isActive && hasStudentId(currentStudentId) && <ScoreSubmitBar key={currentStudentId}
         criteria={criteria}
         isSubmitted={currentStudentSubmitted}
         overrideScores={overrideScores}
+        reasonDrafts={reasonDrafts}
         studentName={currentStudentName}
         studentId={currentStudentId}
         onSubmitAttempt={handleSubmitAttempt}

@@ -3,7 +3,8 @@ import asyncio
 import logging
 import time
 
-from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect, HTTPException
+from app.services.panelist_credentials import require_current_panelist_token
 from jose import JWTError
 from sqlalchemy.orm import Session as DBSession
 
@@ -60,6 +61,7 @@ def _session_context_from_websocket(websocket: WebSocket) -> dict:
     context["session_id"] = token_session_id
     context["panelist_id"] = token_panelist_id
     context["rubric_config"] = payload.get("rubric_config")
+    context["payload"] = payload
     context["authenticated"] = True
     return context
 
@@ -99,6 +101,12 @@ async def audio_stream(websocket: WebSocket, db: DBSession = Depends(get_db)):
     context = _session_context_from_websocket(websocket)
     session_id = context["session_id"]
     panelist_id = context["panelist_id"]
+    try:
+        require_current_panelist_token(db, context.get("payload", {}), session_id, panelist_id)
+    except HTTPException:
+        await websocket.close(code=1008, reason="Sign in with your individual panelist access code")
+        return
+
     student_id = websocket.query_params.get("student_id", None)
     rubric_config = context["rubric_config"]
 
@@ -255,6 +263,12 @@ async def scoring_stream(websocket: WebSocket, db: DBSession = Depends(get_db)):
     context = _session_context_from_websocket(websocket)
     session_id = context["session_id"]
     panelist_id = context["panelist_id"]
+    try:
+        require_current_panelist_token(db, context.get("payload", {}), session_id, panelist_id)
+    except HTTPException:
+        await websocket.close(code=1008, reason="Sign in with your individual panelist access code")
+        return
+
 
     assigned = (
         db.query(SessionPanelist).filter(

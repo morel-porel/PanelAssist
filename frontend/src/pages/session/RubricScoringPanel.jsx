@@ -5,6 +5,9 @@ import { normalizeCriteria, supportsSuggestions } from '../../utils/rubric.js'
 
 export default function RubricScoringPanel({
   rubricConfig = [],
+  reasonDrafts = {},
+  onReasonsChange,
+  readOnly = false,
   scoreSuggestions = {},
   overrideScores = {},
   submitAttempted = false,
@@ -38,6 +41,9 @@ export default function RubricScoringPanel({
           return (
             <CriterionRow
               criterionName={criterion.name}
+              reason={reasonDrafts[criterion.id] ?? ''}
+              readOnly={readOnly}
+              onReasonChange={(value) => onReasonsChange?.({ ...reasonDrafts, [criterion.id]: value })}
               suggestionSupported={supportsSuggestions(criterion.name)}
               isInsufficient={Boolean(suggestion?.is_insufficient)}
               key={criterion.id}

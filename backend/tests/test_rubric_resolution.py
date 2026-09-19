@@ -24,7 +24,7 @@ class FakeQuery:
         return [SimpleNamespace(panelist_id="panelist-1")]
 
     def first(self):
-        return SimpleNamespace(student_id="student-1", panelist_id="panelist-1")
+        return SimpleNamespace(student_id="student-1", panelist_id="panelist-1", credential_hash=__import__("hashlib").sha256(b"test-key").hexdigest(), credential_version=1)
 
 
 class FakeDatabase:
@@ -32,6 +32,9 @@ class FakeDatabase:
         return FakeQuery()
 
     def add(self, _record):
+        pass
+
+    def flush(self):
         pass
 
     def commit(self):
@@ -62,6 +65,9 @@ class StubSessionRepository:
 
     def find_by_id(self, _session_id):
         return SimpleNamespace(session_id="session-1", rubric_id=self.rubric_id, status="Active")
+
+    def get_ordered_panelists(self, _session_id):
+        return [("panelist-1", "Panelist One")]
 
     def get_ordered_panelist_ids(self, _session_id):
         return ["panelist-1"]
@@ -127,6 +133,7 @@ class RubricEntryPointTests(unittest.TestCase):
                     "session_code": "DEF-001",
                     "password": "password",
                     "panelist_slot": 0,
+                    "panelist_key": "test-key",
                 },
             )
 
@@ -155,7 +162,7 @@ class RubricEntryPointTests(unittest.TestCase):
         with (
             patch.object(stream, "SessionRepository", StubSessionRepository),
             patch.object(stream, "ASRStreamingSession", UnavailableASR),
-            patch.object(stream, "decode_session_jwt", return_value={"session_id": "session-1", "panelist_id": "panelist-1"}),
+            patch.object(stream, "decode_session_jwt", return_value={"session_id": "session-1", "panelist_id": "panelist-1", "credential_version": 1}),
         ):
             with self.client.websocket_connect(
                 "/stream/audio?session_id=session-1&panelist_id=panelist-1&student_id=student-1&token=test"
@@ -168,7 +175,7 @@ class RubricEntryPointTests(unittest.TestCase):
         try:
             with (
                 patch.object(stream, "SessionRepository", StubSessionRepository),
-                patch.object(stream, "decode_session_jwt", return_value={"session_id": "session-1", "panelist_id": "panelist-1"}),
+                patch.object(stream, "decode_session_jwt", return_value={"session_id": "session-1", "panelist_id": "panelist-1", "credential_version": 1}),
             ):
                 with self.client.websocket_connect("/stream/audio?session_id=session-1&panelist_id=panelist-1&student_id=student-1&token=test") as websocket:
                     self.assertEqual(websocket.receive_json()["type"], "rubric_error")

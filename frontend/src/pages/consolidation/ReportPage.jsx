@@ -107,6 +107,9 @@ function ScoreCell({ criterion, panelist }) {
           <span className="ml-1 text-xs text-amber-600">↑ override</span>
         ) : null}
       </div>
+      <p className="mt-2 max-w-xs whitespace-pre-wrap break-words text-left text-xs">
+        <strong>Panelist explanation: </strong>{panelistScore.reason || 'No explanation provided'}
+      </p>
       {suggestionScore !== null && suggestionScore !== undefined ? (
         <span className="mt-0.5 text-xs text-[#245f48]/60">
           Suggested: {suggestionScore}
@@ -123,6 +126,10 @@ function ScoreCell({ criterion, panelist }) {
 }
 
 function StudentReportSection({ panelists, student }) {
+  if (student.details_visible !== true) return <section className="rounded border bg-white p-5">
+    <h2 className="text-xl font-semibold">{student.name}</h2>
+    <p className="mt-3">Submit your own assessment for this student to view panelists’ scores and explanations.</p>
+  </section>
   const criteria = Array.isArray(student.criteria) ? student.criteria : []
 
   return (

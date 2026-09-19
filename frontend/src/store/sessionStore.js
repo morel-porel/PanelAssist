@@ -19,9 +19,11 @@ const initialState = {
   transcriptBuffer: [],
   scoreSuggestions: {},
   overrideScores: {},
+  reasonDrafts: {},
   transcriptBuffersByStudent: {},
   scoreSuggestionsByStudent: {},
   overrideScoresByStudent: {},
+  reasonDraftsByStudent: {},
   automaticClaimsByStudent: {},
   submittedScores: {},
 }
@@ -133,6 +135,7 @@ const readRuntimeData = () => {
         : {}),
     scoreSuggestionsByStudent: runtimeData.scoreSuggestionsByStudent ?? {},
     overrideScoresByStudent: runtimeData.overrideScoresByStudent ?? {},
+    reasonDraftsByStudent: runtimeData.reasonDraftsByStudent ?? {},
     automaticClaimsByStudent: runtimeData.automaticClaimsByStudent ?? {},
     submittedScores: runtimeData.submittedScores ?? readSubmittedScores(),
   }
@@ -144,6 +147,7 @@ const persistRuntimeData = (state) => {
     transcriptBuffersByStudent: state.transcriptBuffersByStudent,
     scoreSuggestionsByStudent: state.scoreSuggestionsByStudent,
     overrideScoresByStudent: state.overrideScoresByStudent,
+    reasonDraftsByStudent: state.reasonDraftsByStudent,
     automaticClaimsByStudent: state.automaticClaimsByStudent,
     submittedScores: state.submittedScores,
   }
@@ -160,6 +164,7 @@ const pickStudentRuntimeState = (state, index = state.currentStudentIndex) => {
     transcriptBuffer: studentKey ? state.transcriptBuffersByStudent[studentKey] ?? [] : [],
     scoreSuggestions: studentKey ? state.scoreSuggestionsByStudent[studentKey] ?? {} : {},
     overrideScores: studentKey ? state.overrideScoresByStudent[studentKey] ?? {} : {},
+    reasonDrafts: studentKey ? state.reasonDraftsByStudent[studentKey] ?? {} : {},
   }
 }
 
@@ -362,6 +367,31 @@ const useSessionStore = create((set) => ({
       }
     }),
 
+  setReasonDrafts: (reasons) => set((state) => {
+    const key = getStudentKey(state)
+    if (!key) return {}
+    const next = { reasonDrafts: reasons, reasonDraftsByStudent: { ...state.reasonDraftsByStudent, [key]: reasons } }
+    persistRuntimeData({ ...state, ...next })
+    return next
+  }),
+
+  restoreSubmittedAssessment: (studentId, scores, criteria) => set((state) => {
+    const key = getStudentKeyById(state, studentId)
+    if (!key || !scores.length) return {}
+    const byName = Object.fromEntries(scores.map((score) => [score.criterion, score]))
+    const values = Object.fromEntries(criteria.map((c) => [c.id, byName[c.name]?.value ?? '']))
+    const reasons = Object.fromEntries(criteria.map((c) => [c.id, byName[c.name]?.reason ?? '']))
+    const next = {
+      ...state,
+      submittedScores: { ...state.submittedScores, [key]: scores },
+      overrideScoresByStudent: { ...state.overrideScoresByStudent, [key]: values },
+      reasonDraftsByStudent: { ...state.reasonDraftsByStudent, [key]: reasons },
+    }
+    Object.assign(next, pickStudentRuntimeState(next))
+    persistRuntimeData(next)
+    return next
+  }),
+
   setOverrideScores: (scores) =>
     set((state) => {
       const studentKey = getStudentKey(state)
@@ -489,9 +519,11 @@ const useSessionStore = create((set) => ({
         transcriptBuffer: [],
         scoreSuggestions: {},
         overrideScores: {},
+        reasonDrafts: {},
         transcriptBuffersByStudent: {},
         scoreSuggestionsByStudent: {},
         overrideScoresByStudent: {},
+        reasonDraftsByStudent: {},
         automaticClaimsByStudent: {},
         submittedScores: {},
       }
