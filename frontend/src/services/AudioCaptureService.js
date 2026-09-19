@@ -1,3 +1,5 @@
+import { hasStudentId } from '../utils/studentId.js'
+
 const EVENT_NAMES = {
   PERMISSION_DENIED: 'microphone-permission-denied',
   INTERRUPTION: 'audio-capture-interruption',
@@ -32,7 +34,7 @@ function createWebSocketUrl({
     params.set('session_id', sessionId)
   }
 
-  if (studentId) {
+  if (hasStudentId(studentId)) {
     params.set('student_id', studentId)
   }
 
@@ -66,6 +68,10 @@ function convertFloat32ToPcm16(float32Samples) {
 }
 
 function sendAudioChunk(chunk) {
+  if (stopRequested) {
+    return
+  }
+
   if (websocket && websocket.readyState === WebSocket.OPEN) {
     websocket.send(chunk)
     return
@@ -229,10 +235,16 @@ async function startCaptureInternal(options = {}) {
   websocket.addEventListener('close', (event) => {
     emitBrowserEvent(EVENT_NAMES.DISCONNECTED)
     if (!stopRequested) {
-      emitBrowserEvent(EVENT_NAMES.INTERRUPTION, {
+      const interruptionDetail = {
         reason: 'websocket-closed',
         code: event.code,
         reasonPhrase: event.reason,
+      }
+
+      stopRequested = true
+      cleanupResources()
+      emitBrowserEvent(EVENT_NAMES.INTERRUPTION, {
+        ...interruptionDetail,
       })
     }
   })

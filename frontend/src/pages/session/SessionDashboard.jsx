@@ -12,6 +12,7 @@ import ScoreConfirmationModal from '../../component/ui/ScoreConfirmationModal'
 import MicrophoneWarningBanner from '../../component/ui/MicrophoneWarningBanner'
 
 import { normalizeCriteria } from '../../utils/rubric.js'
+import { hasStudentId } from '../../utils/studentId.js'
 
 function getStoredToken() {
   return sessionStorage.getItem('jwt_token') ?? sessionStorage.getItem('jwt')
@@ -281,6 +282,7 @@ function SessionDashboard() {
     }
     const onInterruption = (event) => {
       setMicPermissionDenied(true)
+      setAudioCaptureEnabled(false)
       setAudioStatus(event.detail?.reason ?? 'Interrupted')
     }
     const onResumed = () => {
@@ -288,6 +290,7 @@ function SessionDashboard() {
       setAudioStatus('Live')
     }
     const onDisconnected = () => {
+      setAudioCaptureEnabled(false)
       setAudioStatus('Closed')
     }
 
@@ -311,7 +314,7 @@ function SessionDashboard() {
     const onTranscriptSegment = (event) => {
       const segment = normalizeTranscriptEvent(event.detail?.data)
 
-      if (!segment?.studentId || !segment?.text?.trim()) {
+      if (!hasStudentId(segment?.studentId) || !segment?.text?.trim()) {
         return
       }
 
@@ -337,7 +340,7 @@ function SessionDashboard() {
       !token ||
       !sessionId ||
       !panelistId ||
-      !currentStudentId
+      !hasStudentId(currentStudentId)
     ) {
       return undefined
     }
@@ -392,7 +395,7 @@ function SessionDashboard() {
       }
 
       const payloadStudentId = payload.student_id ?? payload.studentId
-      if (!payloadStudentId) {
+      if (!hasStudentId(payloadStudentId)) {
         return
       }
 
@@ -599,7 +602,7 @@ function SessionDashboard() {
         </div>
       )}
 
-      {isActive && !currentStudentId && (
+      {isActive && !hasStudentId(currentStudentId) && (
         <div className="m-6 rounded-xl border border-amber-200 bg-amber-50 p-6 text-center text-sm font-medium text-amber-800">
           Select an active student to continue.
         </div>
@@ -613,7 +616,7 @@ function SessionDashboard() {
       )}
 
       {/* Main content area */}
-      {isActive && currentStudentId && <main
+      {isActive && hasStudentId(currentStudentId) && <main
         className="flex min-h-0 flex-1"
         data-panelist-id={panelistId ?? ''}
         data-session-id={sessionId ?? ''}
@@ -680,7 +683,7 @@ function SessionDashboard() {
               role="tabpanel"
             >
               <DocumentVerificationPanel
-                automaticClaims={currentStudentId
+                automaticClaims={hasStudentId(currentStudentId)
                   ? automaticClaimsByStudent[String(currentStudentId)] ?? []
                   : []}
                 sessionId={sessionId}
@@ -693,7 +696,7 @@ function SessionDashboard() {
       </main>}
 
       {/* Bottom bar — replaces ScoreSubmitBarStub */}
-      {isActive && currentStudentId && <ScoreSubmitBar
+      {isActive && hasStudentId(currentStudentId) && <ScoreSubmitBar
         criteria={criteria}
         isSubmitted={currentStudentSubmitted}
         overrideScores={overrideScores}

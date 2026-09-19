@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { hasStudentId } from '../utils/studentId.js'
 
 const SESSION_DATA_STORAGE_KEY = 'panelassist_session_data'
 const SESSION_RUNTIME_STORAGE_KEY = 'panelassist_session_runtime'
@@ -108,7 +109,7 @@ const getStudentKey = (state, index = state.currentStudentIndex) => {
   const student = state.studentList[index]
   const studentId = student?.id ?? student?.student_id ?? student?.studentId
 
-  return studentId ? String(studentId) : null
+  return hasStudentId(studentId) ? String(studentId) : null
 }
 
 const getStudentKeyById = (state, studentId) => {

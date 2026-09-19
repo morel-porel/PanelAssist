@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react'
 import api from '../../api/axios'
+import { hasStudentId } from '../../utils/studentId.js'
 
 const GENERIC_ERROR_MESSAGE = 'Search failed — please try again.'
 
@@ -112,7 +113,7 @@ export default function ManualQueryInput({ sessionId, studentId, onResults }) {
   const [errorMessage, setErrorMessage] = useState('')
 
   const submitQuery = useCallback(async () => {
-    if (isLoading || !studentId) {
+    if (isLoading || !hasStudentId(studentId)) {
       return
     }
 
@@ -145,7 +146,7 @@ export default function ManualQueryInput({ sessionId, studentId, onResults }) {
     [submitQuery],
   )
 
-  const isDisabled = isLoading || !studentId
+  const isDisabled = isLoading || !hasStudentId(studentId)
   const buttonStyle = isDisabled
     ? { ...styles.button, ...styles.disabledButton }
     : styles.button

@@ -1,6 +1,20 @@
 import { useState } from 'react'
 import api from '../../api/axios'
 import useSessionStore from '../../store/sessionStore'
+import { hasStudentId } from '../../utils/studentId.js'
+
+const SUBMIT_ERROR_FALLBACK = 'Failed to submit scores. Please try again.'
+
+function getSubmitErrorMessage(error) {
+  const data = error?.response?.data
+
+  if (typeof data === 'string') return data
+
+  const detail = data?.detail
+  if (typeof detail === 'string') return detail
+
+  return detail?.message ?? data?.message ?? data?.error ?? SUBMIT_ERROR_FALLBACK
+}
 
 export default function ScoreSubmitBar({
   studentName,
@@ -15,6 +29,7 @@ export default function ScoreSubmitBar({
   const panelistId = useSessionStore((state) => state.panelistId)
   const recordSubmission = useSessionStore((state) => state.recordSubmission)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState('')
 
   const isValidScore = (value) => {
     if (value === null || value === undefined || value === '') return false
@@ -29,8 +44,9 @@ export default function ScoreSubmitBar({
 
   const handleClick = async () => {
     onSubmitAttempt?.()
+    setSubmitError('')
 
-    if (!studentId || !allScored || isSubmitted || isSubmitting) return
+    if (!hasStudentId(studentId) || !allScored || isSubmitted || isSubmitting) return
 
     const scores = criteria.map((criterion) => ({
       criterion: criterion.name,
@@ -52,6 +68,7 @@ export default function ScoreSubmitBar({
 
       onSuccess?.({ studentName, criteriaCount: criteria.length })
     } catch (err) {
+      setSubmitError(getSubmitErrorMessage(err))
       console.error('Score submission failed:', err?.response?.data ?? err)
     } finally {
       setIsSubmitting(false)
@@ -74,8 +91,13 @@ export default function ScoreSubmitBar({
             Submit requires all {criteria.length} criteria scored from 1 to 5
           </p>
         )}
+        {submitError && (
+          <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+            {submitError}
+          </p>
+        )}
         <button
-          disabled={!studentId || isSubmitted || isSubmitting}
+          disabled={!hasStudentId(studentId) || isSubmitted || isSubmitting}
           onClick={handleClick}
           type="button"
           className={[
