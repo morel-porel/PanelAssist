@@ -1,25 +1,40 @@
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import axios from "../../api/axios";
 import useSessionStore from "../../store/sessionStore";
 
+const PANELIST_SLOT_DEBOUNCE_MS = 500;
+
 export default function SessionLoginForm() {
   const [sessionCode, setSessionCode] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [panelistSlot, setPanelistSlot] = useState(0);
   const [panelistSlots, setPanelistSlots] = useState([]);
   const [slotsLoading, setSlotsLoading] = useState(false);
   const [slotsError, setSlotsError] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const inFlightSlotCodeRef = useRef("");
+  const lastLoadedSlotCodeRef = useRef("");
+  const slotRequestIdRef = useRef(0);
 
   const navigate = useNavigate();
   const setSession = useSessionStore((state) => state.setSessionData);
 
-  const loadPanelistSlots = async () => {
-    const trimmedCode = sessionCode.trim();
+  const loadPanelistSlots = useCallback(async (code = sessionCode) => {
+    const trimmedCode = code.trim();
     if (!trimmedCode) return;
+    if (
+      inFlightSlotCodeRef.current === trimmedCode ||
+      lastLoadedSlotCodeRef.current === trimmedCode
+    ) {
+      return;
+    }
 
+    const requestId = slotRequestIdRef.current + 1;
+    slotRequestIdRef.current = requestId;
+    inFlightSlotCodeRef.current = trimmedCode;
     setSlotsLoading(true);
     setSlotsError("");
 
@@ -27,19 +42,67 @@ export default function SessionLoginForm() {
       const response = await axios.get("/api/auth/session-panelists", {
         params: { session_code: trimmedCode },
       });
+      if (requestId !== slotRequestIdRef.current) return;
+
       const slots = response.data?.panelist_slots ?? [];
+      lastLoadedSlotCodeRef.current = trimmedCode;
       setPanelistSlots(slots);
       setPanelistSlot(slots.length > 0 ? slots[0].slot : 0);
       if (slots.length === 0) {
         setSlotsError("No panelists are assigned to this session yet.");
       }
     } catch {
+      if (requestId !== slotRequestIdRef.current) return;
+
       setPanelistSlots([]);
       setSlotsError("Could not load panelists for this session code.");
     } finally {
+      if (requestId === slotRequestIdRef.current) {
+        inFlightSlotCodeRef.current = "";
+        setSlotsLoading(false);
+      }
+    }
+  }, [sessionCode]);
+
+  const handleSessionCodeChange = (e) => {
+    const nextSessionCode = e.target.value;
+    const trimmedCode = nextSessionCode.trim();
+    setSessionCode(nextSessionCode);
+    if (!trimmedCode) {
+      slotRequestIdRef.current += 1;
+      inFlightSlotCodeRef.current = "";
+      lastLoadedSlotCodeRef.current = "";
+      setPanelistSlots([]);
+      setPanelistSlot(0);
+      setSlotsError("");
+      setSlotsLoading(false);
+      return;
+    }
+
+    if (trimmedCode !== lastLoadedSlotCodeRef.current) {
+      slotRequestIdRef.current += 1;
+      inFlightSlotCodeRef.current = "";
+      lastLoadedSlotCodeRef.current = "";
+      setPanelistSlots([]);
+      setPanelistSlot(0);
+      setSlotsError("");
       setSlotsLoading(false);
     }
   };
+
+  useEffect(() => {
+    const trimmedCode = sessionCode.trim();
+
+    if (!trimmedCode) {
+      return undefined;
+    }
+
+    const timerId = window.setTimeout(() => {
+      loadPanelistSlots(trimmedCode);
+    }, PANELIST_SLOT_DEBOUNCE_MS);
+
+    return () => window.clearTimeout(timerId);
+  }, [loadPanelistSlots, sessionCode]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -66,7 +129,7 @@ export default function SessionLoginForm() {
         defenseTitle: null,
         rubricConfig: rubric_config ?? [],
         studentList: student_list ?? [],
-    });
+      });
       navigate("/session");
 
     } catch (err) {
@@ -81,94 +144,158 @@ export default function SessionLoginForm() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#F0EFEA]">
-      <div className="bg-white rounded-xl shadow-md w-full max-w-sm overflow-hidden">
+    <div className="min-h-screen bg-[#F0EFEA] p-4 sm:p-6 lg:p-8">
+      <div className="min-h-[calc(100vh-2rem)] overflow-hidden rounded-3xl border border-[#D5D3CC] bg-white sm:min-h-[calc(100vh-3rem)] lg:grid lg:min-h-[calc(100vh-4rem)] lg:grid-cols-2">
+        <section className="relative flex min-h-[42vh] overflow-hidden bg-[#2E7D5E] px-8 py-8 text-white sm:px-10 sm:py-10 lg:min-h-full lg:px-12">
+          <div className="absolute -left-20 top-20 h-64 w-80 rotate-12 rounded-[36%] bg-[#245f48]/50 blur-3xl" />
+          <div className="absolute right-[-4rem] top-[-3rem] h-72 w-96 -rotate-12 rounded-[42%] bg-white/16 blur-3xl" />
+          <div className="absolute left-1/3 top-1/3 h-56 w-80 rotate-6 rounded-[40%] bg-[#0B4C3B]/34 blur-3xl" />
+          <div className="absolute right-10 top-[42%] h-44 w-64 -rotate-12 rounded-[34%] bg-white/14 blur-2xl" />
+          <div className="absolute bottom-24 right-12 h-52 w-72 rotate-6 rounded-[34%] bg-[#0B4C3B]/42 blur-2xl" />
+          <div className="absolute bottom-[-4rem] left-1/4 h-56 w-80 -rotate-6 rounded-[38%] bg-white/12 blur-3xl" />
 
-        {/* Header */}
-        <div className="bg-[#245f48] px-6 py-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-[#a8c5b8]">
-            Login screen
-          </p>
-          <h1 className="text-xl font-bold text-white mt-1">PanelAssist</h1>
-        </div>
-
-        {/* Form */}
-        <div className="px-6 py-6 space-y-4">
-
-          <div>
-            <label className="block text-sm font-medium text-[#245f48] mb-1">
-              Session code
-            </label>
-            <input
-              type="text"
-              placeholder="e.g. DEF-2526-01"
-              value={sessionCode}
-              onChange={(e) => setSessionCode(e.target.value)}
-              onBlur={loadPanelistSlots}
-              className="w-full border border-[#D5D3CC] rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#2E7D5E]"
-              required
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-[#245f48] mb-1">
-              Password
-            </label>
-            <input
-              type="password"
-              placeholder="••••••••"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full border border-[#D5D3CC] rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#2E7D5E]"
-              required
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-[#245f48] mb-1">
-              Login as
-            </label>
-            <select
-              value={panelistSlot}
-              onChange={(e) => setPanelistSlot(Number(e.target.value))}
-              className="w-full border border-[#D5D3CC] rounded-md px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#2E7D5E]"
-              disabled={slotsLoading || panelistSlots.length === 0}
-              required
-            >
-              {panelistSlots.length === 0 ? (
-                <option value={0}>Enter session code above</option>
-              ) : (
-                panelistSlots.map((slot) => (
-                  <option key={slot.slot} value={slot.slot}>
-                    {slot.label}
-                  </option>
-                ))
-              )}
-            </select>
-            {slotsLoading && (
-              <p className="mt-1 text-xs text-[#245f48]/60">Loading panelists...</p>
-            )}
-            {!slotsLoading && slotsError && (
-              <p className="mt-1 text-xs text-red-600">{slotsError}</p>
-            )}
-          </div>
-
-          <button
-            type="button"
-            disabled={loading || panelistSlots.length === 0}
-            onClick={handleSubmit}
-            className="w-full bg-[#2E7D5E] hover:bg-[#245f48] text-white py-2 rounded-md text-sm font-semibold disabled:opacity-50 transition-colors"
-          >
-            {loading ? "Joining..." : "Join session"}
-          </button>
-
-          {error && (
-            <div className="border border-red-200 bg-red-50 rounded-md px-3 py-2 text-sm text-red-600 text-center">
-              {error}
+          <div className="relative z-10 flex min-h-full w-full flex-col justify-between gap-24">
+            <p className="text-sm font-bold uppercase tracking-[0.18em]">PanelAssist</p>
+            <div className="max-w-lg space-y-5">
+              <h1 className="text-4xl font-semibold leading-tight sm:text-5xl">
+                Score defenses with confidence.
+              </h1>
+              <p className="max-w-md text-base leading-7 text-white/80">
+                Live transcription, rubric-aligned scoring suggestions, and consolidated results for capstone panels.
+              </p>
             </div>
-          )}
+          </div>
+        </section>
 
-        </div>
+        <main className="flex min-h-[58vh] items-center justify-center bg-white px-5 py-10 sm:px-8 lg:min-h-full lg:px-12">
+          <div className="w-full max-w-md">
+            <div className="mb-8">
+              <h2 className="text-xs font-bold uppercase tracking-[0.24em] text-[#2E7D5E]">
+                Join session
+              </h2>
+              <p className="mt-3 text-sm text-[#245f48]/70">
+                Enter your session code to continue
+              </p>
+            </div>
+
+            <div className="space-y-6">
+            <div>
+              <label className="mb-2 block text-xs font-bold uppercase tracking-[0.16em] text-[#245f48]/70">
+                Session code
+              </label>
+              <input
+                type="text"
+                placeholder="e.g. DEF-2526-01"
+                value={sessionCode}
+                onChange={handleSessionCodeChange}
+                onBlur={() => loadPanelistSlots()}
+                className="w-full rounded-md border border-[#D5D3CC] px-3 py-2.5 text-sm font-medium text-[#245f48] outline-none transition focus:border-[#2E7D5E] focus:ring-2 focus:ring-[#2E7D5E]/20"
+                required
+              />
+            </div>
+
+            <div>
+              <label className="mb-2 block text-xs font-bold uppercase tracking-[0.16em] text-[#245f48]/70">
+                Password
+              </label>
+              <div className="relative">
+                <input
+                  type={showPassword ? "text" : "password"}
+                  placeholder="••••••••"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="w-full rounded-md border border-[#D5D3CC] px-3 py-2.5 pr-16 text-sm font-medium text-[#245f48] outline-none transition focus:border-[#2E7D5E] focus:ring-2 focus:ring-[#2E7D5E]/20"
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((current) => !current)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute inset-y-0 right-3 flex items-center text-[#2E7D5E] transition hover:text-[#245f48]"
+                >
+                  {showPassword ? (
+                    <svg
+                      aria-hidden="true"
+                      className="h-4 w-4"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth="2"
+                      viewBox="0 0 24 24"
+                    >
+                      <path d="M3 3l18 18" />
+                      <path d="M10.6 10.6a2 2 0 0 0 2.8 2.8" />
+                      <path d="M9.9 4.2A9.6 9.6 0 0 1 12 4c5 0 8.5 4.5 9.5 8a12.4 12.4 0 0 1-2.1 3.7" />
+                      <path d="M6.1 6.1A12.2 12.2 0 0 0 2.5 12c1 3.5 4.5 8 9.5 8a9.7 9.7 0 0 0 4.1-.9" />
+                    </svg>
+                  ) : (
+                    <svg
+                      aria-hidden="true"
+                      className="h-4 w-4"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth="2"
+                      viewBox="0 0 24 24"
+                    >
+                      <path d="M2.5 12c1-3.5 4.5-8 9.5-8s8.5 4.5 9.5 8c-1 3.5-4.5 8-9.5 8s-8.5-4.5-9.5-8Z" />
+                      <circle cx="12" cy="12" r="3" />
+                    </svg>
+                  )}
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-2 block text-xs font-bold uppercase tracking-[0.16em] text-[#245f48]/70">
+                Login as
+              </label>
+              <select
+                value={panelistSlot}
+                onChange={(e) => setPanelistSlot(Number(e.target.value))}
+                className="w-full rounded-md border border-[#D5D3CC] bg-white px-3 py-2.5 text-sm font-medium text-[#245f48] outline-none transition focus:border-[#2E7D5E] focus:ring-2 focus:ring-[#2E7D5E]/20 disabled:cursor-not-allowed disabled:bg-[#F0EFEA]"
+                disabled={slotsLoading || panelistSlots.length === 0}
+                required
+              >
+                {panelistSlots.length === 0 ? (
+                  <option value={0}>
+                    {slotsLoading ? "Loading panelists..." : "Enter session code above"}
+                  </option>
+                ) : (
+                  panelistSlots.map((slot) => (
+                    <option key={slot.slot} value={slot.slot}>
+                      {slot.label}
+                    </option>
+                  ))
+                )}
+              </select>
+              {slotsLoading && (
+                <p className="mt-1 text-xs text-[#245f48]/60">Loading panelists...</p>
+              )}
+              {!slotsLoading && slotsError && (
+                <p className="mt-1 text-xs text-red-600">{slotsError}</p>
+              )}
+            </div>
+
+            <button
+              type="button"
+              disabled={loading || panelistSlots.length === 0}
+              onClick={handleSubmit}
+              className="w-full rounded-md bg-[#2E7D5E] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#245f48] disabled:cursor-not-allowed disabled:bg-[#2E7D5E]/55"
+            >
+              {loading ? "Joining..." : "Join session"}
+            </button>
+
+            {error && (
+              <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-center text-sm text-red-700">
+                {error}
+              </div>
+            )}
+            </div>
+          </div>
+        </main>
       </div>
     </div>
   );
