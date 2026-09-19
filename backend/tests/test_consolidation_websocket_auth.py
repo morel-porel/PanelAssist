@@ -59,8 +59,8 @@ class ConsolidationWebSocketAuthorizationTests(unittest.TestCase):
             ]
         )
         self.database.flush()
-        self.database.add(SessionPanelist(session_id="session-a", panelist_id="assigned"))
-        self.database.add(SessionPanelist(session_id="session-c", panelist_id="assigned"))
+        self.database.add(SessionPanelist(session_id="session-a", panelist_id="assigned", credential_hash="test-only", credential_version=1))
+        self.database.add(SessionPanelist(session_id="session-c", panelist_id="assigned", credential_hash="test-only", credential_version=1))
         self.database.commit()
 
         app = FastAPI()
@@ -77,7 +77,7 @@ class ConsolidationWebSocketAuthorizationTests(unittest.TestCase):
 
     @staticmethod
     def _token(session_id, panelist_id):
-        return create_session_jwt(session_id, panelist_id, None, [])
+        return create_session_jwt(session_id, panelist_id, None, [], credential_version=1)
 
     def assert_rejected(self, url):
         with self.assertRaises(WebSocketDisconnect) as error:

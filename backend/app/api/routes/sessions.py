@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session as DBSession
 
 from app.db.base import get_db
@@ -20,8 +21,33 @@ from app.services.document_indexing import INDEX_STATUS_READY
 from app.schemas.rubrics import RubricConfig
 from app.services.session_repository import SessionRepository
 from app.core.security import hash_password
+from app.services.panelist_credentials import issue_credential
 
 router = APIRouter(prefix="/api/sessions", tags=["sessions"])
+
+
+@router.post("/{session_id}/panelists/{panelist_id}/credential")
+def issue_panelist_credential(
+    session_id: str,
+    panelist_id: str,
+    access: dict = Depends(require_session_access),
+    db: DBSession = Depends(get_db),
+):
+    if access["role"] != "session_admin":
+        raise HTTPException(403, "Only the session owner can issue panelist access codes")
+    assignment = db.query(SessionPanelist).filter(
+        SessionPanelist.session_id == session_id,
+        SessionPanelist.panelist_id == panelist_id,
+    ).with_for_update().first()
+    if not assignment:
+        raise HTTPException(404, "Panelist is not assigned to this session")
+    secret = issue_credential(assignment)
+    db.commit()
+    # Returned once, never stored in plaintext or included in lists/reports.
+    return JSONResponse(
+        {"panelist_id": panelist_id, "access_code": secret},
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 def _readiness(session, db: DBSession, repo: SessionRepository) -> dict:

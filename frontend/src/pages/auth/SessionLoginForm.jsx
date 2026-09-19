@@ -8,6 +8,7 @@ const PANELIST_SLOT_DEBOUNCE_MS = 500;
 export default function SessionLoginForm() {
   const [sessionCode, setSessionCode] = useState("");
   const [password, setPassword] = useState("");
+  const [panelistKey, setPanelistKey] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [panelistSlot, setPanelistSlot] = useState(0);
   const [panelistSlots, setPanelistSlots] = useState([]);
@@ -114,6 +115,7 @@ export default function SessionLoginForm() {
         session_code: sessionCode,
         password: password,
         panelist_slot: panelistSlot,
+        panelist_key: panelistKey,
       });
 
       const { jwt_token, session_id, panelist_id, panelist_name, rubric_config, student_list } =
@@ -134,7 +136,7 @@ export default function SessionLoginForm() {
 
     } catch (err) {
       if (err.response?.status === 401) {
-        setError("Invalid code — try again");
+        setError("Invalid session credentials or individual access code. Contact the session owner.");
       } else {
         setError("Something went wrong. Please try again.");
       }
@@ -279,9 +281,16 @@ export default function SessionLoginForm() {
               )}
             </div>
 
+            <label className="block text-sm font-medium text-[#245f48]">
+              Individual panelist access code
+              <input aria-label="Individual panelist access code" type="password" required autoComplete="off"
+                value={panelistKey} onChange={(event) => setPanelistKey(event.target.value)}
+                className="mt-1 w-full rounded-lg border border-[#D5D3CC] p-3" />
+              <span className="mt-1 block text-xs">Get your private code from the session owner. Do not share it.</span>
+            </label>
             <button
               type="button"
-              disabled={loading || panelistSlots.length === 0}
+              disabled={loading || !panelistKey.trim() || panelistSlots.length === 0}
               onClick={handleSubmit}
               className="w-full rounded-md bg-[#2E7D5E] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#245f48] disabled:cursor-not-allowed disabled:bg-[#2E7D5E]/55"
             >

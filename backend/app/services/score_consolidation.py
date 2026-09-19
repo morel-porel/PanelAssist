@@ -23,6 +23,7 @@ class ScoreConsolidationEngine:
         student_id: str,
         panelist_id: str,
         submitted_scores: Iterable,
+        source_score_ids: dict | None = None,
     ) -> ConsolidationView:
         submitted_at = datetime.now(timezone.utc)
         score_items = list(submitted_scores)
@@ -51,6 +52,7 @@ class ScoreConsolidationEngine:
 
             consolidated_score = existing_by_criterion.get(criterion)
             if consolidated_score:
+                consolidated_score.source_score_id = (source_score_ids or {}).get(criterion)
                 consolidated_score.final_score = final_score
                 consolidated_score.submitted_at = submitted_at
                 continue
@@ -61,6 +63,7 @@ class ScoreConsolidationEngine:
                 panelist_id=panelist_id,
                 criterion=criterion,
                 final_score=final_score,
+                source_score_id=(source_score_ids or {}).get(criterion),
                 submitted_at=submitted_at,
             )
             db.add(consolidated_score)
@@ -97,6 +100,7 @@ class ScoreConsolidationEngine:
                 ConsolidationPanelistScore(
                     panelist_id=score.panelist_id,
                     final_score=score.final_score,
+                    reason=score.source_score.reason if score.source_score else None,
                 )
             )
 

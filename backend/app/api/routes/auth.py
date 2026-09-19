@@ -4,6 +4,8 @@ from sqlalchemy.orm import Session as DBSession
 
 from app.db.base import get_db
 from app.models.rubric import MIN_RUBRIC_CRITERIA
+from app.models.session import SessionPanelist
+from app.services.panelist_credentials import credential_matches
 from app.schemas.auth import (
     PanelistSlot,
     SessionLoginRequest,
@@ -102,12 +104,20 @@ def session_login(payload: SessionLoginRequest, db: DBSession = Depends(get_db))
     panelist_id, panelist_name = panelists[payload.panelist_slot]
     panelist_display_name = panelist_name or f"Panelist {payload.panelist_slot + 1}"
 
+    assignment = db.query(SessionPanelist).filter(
+        SessionPanelist.session_id == session.session_id,
+        SessionPanelist.panelist_id == panelist_id,
+    ).first()
+    if not credential_matches(assignment, payload.panelist_key):
+        raise HTTPException(401, "Invalid individual panelist access code; contact the session owner")
+
     # 6. Issue JWT
     token = create_session_jwt(
         session_id=session.session_id,
         panelist_id=panelist_id,
         rubric_config=rubric_config,
         student_list=[s.model_dump() for s in student_list],
+        credential_version=assignment.credential_version,
     )
 
     return SessionLoginResponse(

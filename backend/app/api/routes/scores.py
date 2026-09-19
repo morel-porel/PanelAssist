@@ -1,6 +1,7 @@
 # backend/app/api/routes/scores.py
 import logging
 from datetime import datetime, timezone
+from uuid import uuid4
 
 import anyio
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -99,19 +100,23 @@ def submit_scores(
     # 2. Persist to panelist_scores table
     from app.models.score import PanelistScore
 
+    source_score_ids = {}
     for score in payload.scores:
         db_score = PanelistScore(
+            score_id=str(uuid4()),
             session_id=payload.session_id,
             student_id=payload.student_id,
             panelist_id=payload.panelist_id,
             criterion=score.criterion,
             final_score=score.value,
+            reason=score.reason,
             suggestion_score=score.suggestion_score,
             override_flag=score.suggestion_score is not None
             and score.value != score.suggestion_score,
             submitted_at=datetime.now(timezone.utc),
         )
         db.add(db_score)
+        source_score_ids[score.criterion] = db_score.score_id
 
     db.commit()
 
@@ -132,6 +137,7 @@ def submit_scores(
             student_id=payload.student_id,
             panelist_id=payload.panelist_id,
             submitted_scores=payload.scores,
+            source_score_ids=source_score_ids,
         )
         db.commit()
     except Exception as exc:

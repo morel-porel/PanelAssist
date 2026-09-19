@@ -13,6 +13,7 @@ class PanelistScore(Base):
     panelist_id = Column(String, nullable=False)
     criterion = Column(String(100), nullable=False)
     final_score = Column(Float, nullable=False)
+    reason = Column(String(1000), nullable=True)
     suggestion_score = Column(Float, nullable=True)
     override_flag = Column(Boolean, default=False)
     submitted_at = Column(TIMESTAMP, nullable=False)

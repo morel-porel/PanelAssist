@@ -11,6 +11,9 @@
  */
 export default function ScoreConfirmationModal({
   isOpen,
+  reviewScores,
+  onConfirm,
+  isSubmitting = false,
   studentName,
   criteriaCount = 4,
   onDone,
@@ -18,6 +21,27 @@ export default function ScoreConfirmationModal({
   sessionId,
 }) {
   if (!isOpen) return null
+  if (reviewScores) return (
+    <div role="dialog" aria-modal="true" aria-label="Review your assessment"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4">
+      <section className="w-full max-w-lg rounded-xl bg-white p-6 shadow-xl">
+        <h2 className="text-lg font-bold">Review your assessment — {studentName}</h2>
+        <p className="mt-2 text-sm">Only your scores and explanations are shown.</p>
+        <div className="my-4 max-h-[60vh] space-y-3 overflow-auto">
+          {reviewScores.map((score) => <div key={score.criterion} className="rounded border p-3">
+            <h3 className="font-semibold">{score.criterion}: {score.value} / 5</h3>
+            <p className="whitespace-pre-wrap break-words text-sm">{score.reason || 'No explanation provided'}</p>
+          </div>)}
+        </div>
+        <div className="flex justify-end gap-3">
+          <button type="button" disabled={isSubmitting} onClick={onDone} className="rounded border px-4 py-2">Cancel</button>
+          <button type="button" disabled={isSubmitting} onClick={onConfirm} className="rounded bg-[#2E7D5E] px-4 py-2 text-white">
+            {isSubmitting ? 'Submitting...' : 'Confirm submission'}
+          </button>
+        </div>
+      </section>
+    </div>
+  )
 
   return (
     <div

@@ -53,5 +53,5 @@ class RubricMigrationTests(unittest.TestCase):
         config = Config()
         config.set_main_option('script_location', str(Path(__file__).resolve().parents[1] / 'alembic'))
         scripts = ScriptDirectory.from_config(config)
-        self.assertEqual(scripts.get_heads(), ['c193f7a42d60'])
-        self.assertEqual(scripts.get_revision('head').down_revision, 'b827ea6f1042')
+        self.assertEqual(scripts.get_heads(), ['d72a9c4e813b'])
+        self.assertEqual(scripts.get_revision('c193f7a42d60').down_revision, 'b827ea6f1042')

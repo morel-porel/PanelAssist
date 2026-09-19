@@ -1,7 +1,7 @@
 # backend/app/models/session.py
 import uuid
 from sqlalchemy import (
-    Column, String, Enum, Date, Time, TIMESTAMP, ForeignKey, func
+    Column, String, Enum, Date, Time, TIMESTAMP, ForeignKey, func, Integer
 )
 from sqlalchemy.orm import relationship
 from app.db.database import Base
@@ -37,6 +37,8 @@ class SessionPanelist(Base):
     panelist_id = Column(String, ForeignKey("users.user_id"), primary_key=True)
     assigned_at = Column(TIMESTAMP, server_default=func.now(), nullable=False)
     joined_at = Column(TIMESTAMP, nullable=True)
+    credential_hash = Column(String(64), nullable=True)
+    credential_version = Column(Integer, nullable=False, default=0, server_default="0")
 
     session = relationship("Session", back_populates="panelists")
     panelist = relationship("User")

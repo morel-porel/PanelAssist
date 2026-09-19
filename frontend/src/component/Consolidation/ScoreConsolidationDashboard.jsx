@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import api from '../../api/axios'
 import ConsolidationScoreGrid from './ConsolidationScoreGrid'
 import SubmissionCountBadge from './SubmissionCountBadge'
-import { buildInitialConsolidationView, receiveScoreUpdate, hydrateViews, submissionStatus } from './consolidationState.js'
+import { buildInitialConsolidationView, submissionStatus } from './consolidationState.js'
 
 const MAX_RECONNECT_ATTEMPTS = 3
 const RECONNECT_DELAYS_MS = [1000, 2000, 4000]
@@ -14,30 +14,6 @@ function createConsolidationSocketUrl(sessionId, token) {
 
   const params = new URLSearchParams({ token })
   return `${scheme}://${normalizedUrl.host}/ws/consolidation/${encodeURIComponent(sessionId)}?${params}`
-}
-
-function isValidScoreUpdatePayload(payload) {
-  if (
-    !payload ||
-    typeof payload.session_id !== 'string' ||
-    typeof payload.student_id !== 'string' ||
-    !Array.isArray(payload.criteria) ||
-    !Number.isInteger(payload.submission_count) ||
-    !Number.isInteger(payload.total_panelists)
-  ) {
-    return false
-  }
-
-  return payload.criteria.every((criterionView) => (
-    criterionView &&
-    typeof criterionView.criterion === 'string' &&
-    Array.isArray(criterionView.scores) &&
-    criterionView.scores.every((score) => (
-      score &&
-      typeof score.panelist_id === 'string' &&
-      (typeof score.final_score === 'number' || score.final_score === null)
-    ))
-  ))
 }
 
 function isValidSubmissionErrorPayload(payload) {
@@ -90,6 +66,8 @@ function ScoreConsolidationDashboard({ sessionId, students = [] }) {
   const errorClearTimerRef = useRef(null)
   const closedByUnmountRef = useRef(false)
   const reconnectScheduledRef = useRef(false)
+
+  const refreshRef = useRef(() => {})
 
   const effectiveStudents = students.length > 0 ? students : summaryStudents
 
@@ -155,14 +133,9 @@ function ScoreConsolidationDashboard({ sessionId, students = [] }) {
       return
     }
 
-    if (parsedEvent?.type === 'score_update') {
-      if (!isValidScoreUpdatePayload(parsedEvent.payload)) {
-        console.warn('Ignoring invalid score_update payload', parsedEvent.payload)
-        return
-      }
-
-      if (parsedEvent.payload.session_id !== sessionId) return
-      setViewsByStudent((current) => receiveScoreUpdate(current, parsedEvent.payload))
+    if (parsedEvent?.type === 'consolidation_changed') {
+      if (parsedEvent.payload?.session_id !== sessionId || typeof parsedEvent.payload?.student_id !== 'string') return
+      refreshRef.current()
       return
     }
 
@@ -190,37 +163,36 @@ function ScoreConsolidationDashboard({ sessionId, students = [] }) {
     }
 
     let cancelled = false
-
-    api.get(`/api/sessions/${sessionId}/panelists`)
-      .then((res) => { if (!cancelled) setAssignedPanelists(res.data.panelists ?? []) })
-      .catch(() => {})
-
-    api.get(`/api/reports/sessions/${sessionId}/summary`)
-      .then((res) => {
+    let running = false
+    let queued = false
+    const refresh = async () => {
+      if (cancelled) return
+      if (running) { queued = true; return }
+      running = true
+      try {
+        const { data: summary } = await api.get(`/api/reports/sessions/${sessionId}/summary`)
         if (cancelled) return
-        const summary = res.data ?? {}
-        const nextSummaryStudents = Array.isArray(summary.students) ? summary.students : []
-        const nextStudentId = nextSummaryStudents[0]?.student_id ?? null
-
-        setSummaryStudents(
-          nextSummaryStudents.map((student) => ({
-            student_id: getStudentIdFromSummary(student),
-            student_name: student.name,
-          })),
-        )
-        const summaryViews = Object.fromEntries(nextSummaryStudents.map((student) => [
+        const nextStudents = summary.students ?? []
+        setAssignedPanelists(summary.panelists ?? [])
+        setSummaryStudents(nextStudents.map((student) => ({ student_id: getStudentIdFromSummary(student), student_name: student.name })))
+        setViewsByStudent(Object.fromEntries(nextStudents.map((student) => [
           student.student_id, buildInitialConsolidationView(sessionId, summary, student.student_id),
-        ]))
-        setViewsByStudent((current) => hydrateViews(summaryViews, current))
-        setSelectedStudentId((current) => current ?? nextStudentId)
-        setInitialLoadError(nextSummaryStudents.length ? null : 'No persisted score data found for this session.')
-      })
-      .catch(() => {
-        if (cancelled) return
-        setSummaryStudents([])
-        setInitialLoadError('Could not load the persisted session summary.')
-      })
-    return () => { cancelled = true }
+        ])))
+        setSelectedStudentId((current) => current ?? nextStudents[0]?.student_id ?? null)
+        setInitialLoadError(null)
+      } catch {
+        if (!cancelled) {
+          setViewsByStudent({})
+          setInitialLoadError('Could not load the authorized session summary. Refresh or sign in again.')
+        }
+      } finally {
+        running = false
+        if (queued && !cancelled) { queued = false; refresh() }
+      }
+    }
+    refreshRef.current = refresh
+    refresh()
+    return () => { cancelled = true; refreshRef.current = () => {} }
   }, [sessionId])
 
   useEffect(() => {
@@ -246,6 +218,7 @@ function ScoreConsolidationDashboard({ sessionId, students = [] }) {
         reconnectAttemptsRef.current = 0
         reconnectScheduledRef.current = false
         setWsStatus('connected')
+        refreshRef.current()
       })
 
       socket.addEventListener('message', handleMessage)
@@ -350,7 +323,7 @@ function ScoreConsolidationDashboard({ sessionId, students = [] }) {
             />
           </div>
 
-          {initialLoadError && consolidationView === null && assignedPanelists.length === 0 ? (
+          {initialLoadError && consolidationView === null ? (
             <div className="flex flex-1 items-center justify-center rounded-lg border border-red-200 bg-red-50 p-4 text-sm font-medium text-red-700">
               {initialLoadError}
             </div>
@@ -358,8 +331,12 @@ function ScoreConsolidationDashboard({ sessionId, students = [] }) {
             <div className="flex flex-1 items-center justify-center rounded-lg border border-[#D5D3CC] bg-white p-4 text-sm font-medium text-[#245f48]/65">
               Waiting for score submissions...
             </div>
+          ) : consolidationView?.details_visible !== true ? (
+            <p className="rounded border border-amber-300 bg-amber-50 p-4" role="status">
+              Submit your own assessment for this student to view panelists’ scores and explanations.
+            </p>
           ) : (
-            <ConsolidationScoreGrid
+            <ConsolidationScoreGrid key={selectedStudentId}
               criteria={consolidationView?.criteria ?? []}
               panelists={panelists}
               panelistNames={assignedPanelists}

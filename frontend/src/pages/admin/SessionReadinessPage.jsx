@@ -67,6 +67,9 @@ export default function SessionReadinessPage() {
   const session = state?.session ?? getStoredSession(sessionId)
 
   const [panelists, setPanelists] = useState([])
+  const [issuedCode, setIssuedCode] = useState(null)
+  const [issuing, setIssuing] = useState(false)
+  const [credentialError, setCredentialError] = useState('')
   const [panelistsLoading, setPanelistsLoading] = useState(false)
   const [panelistsError, setPanelistsError] = useState('')
   const [documentStatus, setDocumentStatus] = useState(null)
@@ -202,6 +205,19 @@ export default function SessionReadinessPage() {
       stopDocumentPolling()
     }
   }, [loadDocumentStatus, loadPanelists, loadReadiness, stopDocumentPolling])
+
+  const issueAccessCode = async (panelist) => {
+    if (!window.confirm(`Issue a new private code for ${panelist.name}? Previous codes and new requests using the old sign-in will be rejected.`)) return
+    setIssuing(true)
+    setIssuedCode(null)
+    setCredentialError('')
+    try {
+      const { data } = await api.post(`/api/sessions/${sessionId}/panelists/${panelist.panelist_id}/credential`)
+      setIssuedCode({ name: panelist.name, code: data.access_code })
+    } catch (error) {
+      setCredentialError(getErrorMessage(error, 'Could not issue access code'))
+    } finally { setIssuing(false) }
+  }
 
   const handleStartSession = async () => {
     setStarting(true)
@@ -377,6 +393,13 @@ export default function SessionReadinessPage() {
           <p className="text-xs font-semibold uppercase tracking-wide text-[#2E7D5E]">
             Assigned panelists
           </p>
+          <p className="mt-2 text-sm">Issue a private code to each panelist and deliver it individually. Existing sessions also require these codes. Codes are shown once and are not saved in this browser.</p>
+          {credentialError && <p role="alert" className="text-red-700">{credentialError}</p>}
+          {issuedCode && <div className="my-3 rounded border border-amber-300 bg-amber-50 p-3">
+            <p>Private code for {issuedCode.name} — copy now and share only with this panelist:</p>
+            <code className="block select-all break-all py-2">{issuedCode.code}</code>
+            <button type="button" onClick={() => setIssuedCode(null)} className="underline">Hide code</button>
+          </div>}
           <div className="mt-3 grid gap-2 text-sm">
             {panelists.length > 0 ? (
               panelists.map((panelist) => (
@@ -385,6 +408,8 @@ export default function SessionReadinessPage() {
                   key={panelist.panelist_id}
                 >
                   <p className="font-semibold text-[#245f48]">{panelist.name}</p>
+                  <button type="button" disabled={issuing} onClick={() => issueAccessCode(panelist)}
+                    className="my-2 rounded border border-[#2E7D5E] px-3 py-1 text-sm">Issue / replace private access code</button>
                   <p className="text-xs text-[#245f48]/70">
                     {panelist.panelist_id}
                   </p>
