@@ -54,8 +54,11 @@ export default function CriteriaPicker({ selected, onChange }) {
       </select>
     </label>
     <p className="text-xs">Preset changes apply to this new session only. Saved presets stay unchanged.</p>
+    <p role="status" className="font-semibold">Selected criteria: {selected.length}</p>
     {loading && <p role="status">Loading criteria...</p>}
-    {categories.map((category) => <fieldset key={category} className="space-y-2 rounded border border-[#D5D3CC] p-3">
+    <div role="region" aria-label="Browse assessment criteria" tabIndex={0}
+      className="max-h-80 space-y-3 overflow-y-auto overscroll-contain rounded border border-[#D5D3CC] p-2 [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-[#2E7D5E] sm:max-h-96">
+    {categories.map((category) => <fieldset key={category} className="min-w-0 space-y-2 rounded border border-[#D5D3CC] p-3">
       <legend className="px-1 text-sm font-semibold">{category}</legend>
       {available.filter((c) => (c.category ?? 'Custom') === category).map((c) => <label key={criterionKey(c)} className="block rounded bg-[#F0EFEA] p-3 text-sm">
         <input type="checkbox" aria-label={`Select ${c.criterion_name}${c.rubric_id ? ' from preset' : ''}`} className="mr-2"
@@ -68,7 +71,7 @@ export default function CriteriaPicker({ selected, onChange }) {
         <span className="mt-1 block text-xs">{supportsSuggestions(c) ? `Advisory proxy: ${strategyLabels[c.scoring_strategy]}` : 'Manual scoring only'}</span>
       </label>)}
     </fieldset>)}
-    <p role="status" className="font-semibold">Selected criteria: {selected.length}</p>
+    </div>
     <p className="text-xs">Selection order is scoring and report order. Criteria are fixed when the session is created.</p>
     <ol aria-label="Selected criterion order" className="space-y-2">
       {selected.map((c, index) => <li key={criterionKey(c)} className="flex flex-wrap items-center gap-2 text-sm">
