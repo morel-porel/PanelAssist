@@ -14,7 +14,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="panelassist-reasoning-e2e-") as directory:
         os.environ["DATABASE_URL"] = "sqlite:///" + str(Path(directory) / "test.db")
         os.environ["SECRET_KEY"] = "isolated-local-browser-fixture-not-production"
-        os.environ["ALLOWED_ORIGINS"] = "http://127.0.0.1:4179"
+        os.environ["ALLOWED_ORIGINS"] = os.getenv("E2E_FRONTEND_ORIGIN", "http://127.0.0.1:4179")
         import uvicorn
         from fastapi import Depends
         from app.main import app
@@ -40,7 +40,7 @@ def main():
             db.commit()
             return {"ready": True}
 
-        uvicorn.run(app, host="127.0.0.1", port=8769)
+        uvicorn.run(app, host="127.0.0.1", port=int(os.getenv("E2E_BACKEND_PORT", "8769")))
 
 
 if __name__ == "__main__":

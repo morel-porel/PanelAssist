@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test'
+import process from 'node:process'
 
-const api = 'http://127.0.0.1:8769'
+const api = process.env.E2E_API_URL || 'http://127.0.0.1:8769'
 const names = ['Technical Depth', 'Evidence Use', 'Q&A Responsiveness']
 const explanation = ('Strong technical justification.\n<script>literal text</script>\n' + 'Detailed human explanation. '.repeat(40)).slice(0, 1000).trim()
 

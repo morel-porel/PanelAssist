@@ -1,6 +1,7 @@
 # backend/app/schemas/admin.py
 from datetime import date, time
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, model_validator
+from app.schemas.rubrics import CriterionSelection
 
 
 class AdminLoginRequest(BaseModel):
@@ -22,8 +23,15 @@ class SessionCreateRequest(BaseModel):
     session_code: str
     password: str  # session join password for panelists, not the admin's password
     rubric_id: str | None = None
+    selected_criteria: list[CriterionSelection] | None = Field(default=None, min_length=1, max_length=100)
     panelist_ids: list[str] = []
     student_names: list[str] = []
+
+    @model_validator(mode='after')
+    def one_criterion_source(self):
+        if self.rubric_id is not None and self.selected_criteria is not None:
+            raise ValueError('Use a saved rubric or selected criteria, not both')
+        return self
 
 
 class SessionCreateResponse(BaseModel):

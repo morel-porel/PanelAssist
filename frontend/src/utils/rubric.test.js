@@ -25,5 +25,6 @@ test('admin validation rejects blank or duplicate criteria and accepts custom na
 test('unsupported criteria have no automatic scoring support', () => {
   assert.equal(supportsSuggestions('Research Novelty'), false)
   assert.equal(supportsSuggestions('Technical Depth'), false)
-  assert.equal(supportsSuggestions('Clarity'), true)
+  assert.equal(supportsSuggestions('Clarity'), false)
+  assert.equal(supportsSuggestions({ scoring_strategy: 'sentence_count' }), true)
 })

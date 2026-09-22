@@ -192,9 +192,9 @@ class CustomRubricTests(unittest.TestCase):
         criteria = self.create_rubric()['criteria']
         for text in ('Too short', 'The system uses a database because the architecture supports validation. ' * 5):
             suggestions = analyzeTranscript(text, criteria)
-            self.assertEqual([s.criterion_name for s in suggestions], ['Clarity'])
+            self.assertEqual(suggestions, [])
         defaults = analyzeTranscript('The system uses a database because the architecture supports validation. ' * 5, DEFAULT_RUBRIC_CRITERIA)
-        self.assertEqual(len(defaults), 4)
+        self.assertEqual(len(defaults), 3)
         self.assertTrue(all(s.score is not None for s in defaults))
 
     def test_builtin_default_remains_selectable_after_saving_custom_rubric(self):
