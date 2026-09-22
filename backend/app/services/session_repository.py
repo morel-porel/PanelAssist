@@ -74,6 +74,7 @@ class SessionRepository:
     def get_rubrics(self) -> list[dict]:
         rubrics = (
             self.db.query(Rubric)
+            .filter(Rubric.session_id.is_(None))
             .order_by(Rubric.name.asc())
             .all()
         )
@@ -187,6 +188,7 @@ class SessionRepository:
         created_by: str,
         panelist_ids: list[str],
         student_names: list[str],
+        session_rubric: bool = False,
     ) -> Session:
         new_session = Session(
             title=title,
@@ -200,6 +202,8 @@ class SessionRepository:
         )
         self.db.add(new_session)
         self.db.flush()  # get session_id before committing
+        if session_rubric:
+            self.db.get(Rubric, rubric_id).session_id = new_session.session_id
 
         for panelist_id in panelist_ids:
             resolved_panelist_id = self.resolve_or_create_panelist_id(panelist_id)

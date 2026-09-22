@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import CriterionRow from './CriterionRow'
 
-import { normalizeCriteria, supportsSuggestions } from '../../utils/rubric.js'
+import { normalizeCriteria, supportsSuggestions, strategyLabels } from '../../utils/rubric.js'
 
 export default function RubricScoringPanel({
   rubricConfig = [],
@@ -44,7 +44,10 @@ export default function RubricScoringPanel({
               reason={reasonDrafts[criterion.id] ?? ''}
               readOnly={readOnly}
               onReasonChange={(value) => onReasonsChange?.({ ...reasonDrafts, [criterion.id]: value })}
-              suggestionSupported={supportsSuggestions(criterion.name)}
+              description={criterion.description}
+              descriptors={criterion.descriptors}
+              strategyLabel={strategyLabels[criterion.scoring_strategy]}
+              suggestionSupported={supportsSuggestions(criterion)}
               isInsufficient={Boolean(suggestion?.is_insufficient)}
               key={criterion.id}
               onOverrideChange={(value) => updateOverrideScore(criterion.id, value)}

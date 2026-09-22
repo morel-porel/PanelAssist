@@ -6,8 +6,32 @@ from app.api.deps import require_admin
 from app.models.rubric import DEFAULT_RUBRIC_TEMPLATE, MIN_RUBRIC_CRITERIA, Rubric
 from app.schemas.rubrics import RubricConfig, RubricListResponse, RubricCreateRequest
 from app.services.session_repository import SessionRepository
+from app.models.criterion import Criterion
+from app.schemas.rubrics import CriterionCreateRequest, RubricCriterion
+from app.services.criterion_library import list_criteria, custom_config
+from sqlalchemy.exc import IntegrityError
 
 router = APIRouter(prefix="/api/rubrics", tags=["rubrics"])
+
+
+@router.get('/criteria/library', response_model=list[RubricCriterion])
+def criterion_library(admin: dict = Depends(require_admin), db: DBSession = Depends(get_db)):
+    return list_criteria(db, admin['user_id'])
+
+
+@router.post('/criteria/library', response_model=RubricCriterion, status_code=201)
+def create_criterion(payload: CriterionCreateRequest, admin: dict = Depends(require_admin),
+                     db: DBSession = Depends(get_db)):
+    row = Criterion(**payload.model_dump(), normalized_name=payload.criterion_name.casefold(),
+                    created_by=admin['user_id'])
+    db.add(row)
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(409, 'You already have a criterion with this name') from exc
+    db.refresh(row)
+    return custom_config(row)
 
 
 @router.post("", response_model=RubricConfig, status_code=status.HTTP_201_CREATED)
@@ -17,6 +41,8 @@ def create_rubric(
     db: DBSession = Depends(get_db),
 ):
     # Saved definitions are immutable: create another rubric to revise criteria.
+    if any(c.scoring_strategy != 'manual_only' for c in payload.criteria):
+        raise HTTPException(422, 'Custom rubric criteria are manual-only; select registered criteria from the library')
     rubric = Rubric(
         name=payload.name,
         criteria=[criterion.model_dump() for criterion in payload.criteria],

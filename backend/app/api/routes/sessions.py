@@ -22,6 +22,7 @@ from app.schemas.rubrics import RubricConfig
 from app.services.session_repository import SessionRepository
 from app.core.security import hash_password
 from app.services.panelist_credentials import issue_credential
+from app.services.criterion_library import resolve_selection
 
 router = APIRouter(prefix="/api/sessions", tags=["sessions"])
 
@@ -244,6 +245,14 @@ def create_session(
             )
 
     rubric_id = payload.rubric_id
+    if payload.selected_criteria is not None:
+        # Reuse immutable rubric JSON. The session and snapshot commit together.
+        criteria = resolve_selection(db, admin['user_id'], payload.selected_criteria)
+        snapshot = Rubric(name=f'{payload.title[:220]} assessment', criteria=criteria,
+                          created_by=admin['user_id'], is_template=False)
+        db.add(snapshot)
+        db.flush()
+        rubric_id = snapshot.rubric_id
     if rubric_id == DEFAULT_RUBRIC_TEMPLATE["rubric_id"] and db.get(Rubric, rubric_id) is None:
         # The built-in default has no DB row; use the existing nullable default link.
         rubric_id = None
@@ -258,6 +267,7 @@ def create_session(
         created_by=admin["user_id"],
         panelist_ids=payload.panelist_ids,
         student_names=payload.student_names,
+        session_rubric=payload.selected_criteria is not None,
     )
 
     return SessionCreateResponse(

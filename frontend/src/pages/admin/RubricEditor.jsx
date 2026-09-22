@@ -27,7 +27,7 @@ export default function RubricEditor({ onSaved }) {
       onSaved(response.data)
       setName('')
       setCriteria([newCriterion()])
-      setMessage('Rubric saved and selected for this session.')
+      setMessage('Preset saved. Its criteria are selected for this new session.')
     } catch (err) {
       const detail = err.response?.data?.detail
       setError(typeof detail === 'string' ? detail : 'Could not save rubric. Check the fields and try again.')
@@ -41,7 +41,7 @@ export default function RubricEditor({ onSaved }) {
       <summary className="cursor-pointer font-semibold text-[#245f48]">Create custom rubric</summary>
       <p className="my-3 text-sm text-[#245f48]/70">
         Scores use 1 to 5. Saved rubrics cannot be edited or deleted; create a new rubric for changes.
-        AI suggestions are available only for supported communication criteria.
+        Criteria created here are manual-only. Use the criterion library for supported advisory proxies.
       </p>
       <fieldset disabled={saving} className="space-y-3">
         <label className="block text-sm">Rubric name

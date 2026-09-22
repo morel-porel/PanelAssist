@@ -83,4 +83,14 @@ DEFAULT_RUBRIC_TEMPLATE = {
     "criteria": DEFAULT_RUBRIC_CRITERIA,
 }
 
+# Only the trusted legacy default is assigned these capabilities. Persisted
+# custom JSON without a strategy stays manual-only, regardless of its name/ID.
+for _criterion in DEFAULT_RUBRIC_CRITERIA:
+    _criterion['category'] = 'Presentation / Communication'
+    _criterion['scoring_strategy'] = {
+        'clarity': 'sentence_count',
+        'technical-vocabulary-use': 'technical_terms',
+        'coherence': 'connective_phrases',
+    }.get(_criterion['criterion_id'], 'manual_only')
+
 MIN_RUBRIC_CRITERIA = 1

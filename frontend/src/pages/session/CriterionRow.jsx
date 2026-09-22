@@ -13,17 +13,20 @@ function normalizeScore(value) {
 
 export default function CriterionRow({
   criterionName,
+  description,
+  descriptors = {},
+  strategyLabel,
   reason = '',
   onReasonChange,
   readOnly = false,
-  suggestionSupported = true,
+  suggestionSupported = false,
   suggestionValue,
   isInsufficient = false,
   overrideValue,
   submitAttempted = false,
   onOverrideChange,
 }) {
-  const normalizedSuggestion = normalizeScore(suggestionValue)
+  const normalizedSuggestion = normalizeScore(suggestionSupported ? suggestionValue : null)
   const normalizedOverride = normalizeScore(overrideValue)
   const hasOverride =
     normalizedSuggestion !== null &&
@@ -56,6 +59,12 @@ export default function CriterionRow({
             )}
           </div>
 
+          {description && <p className="mt-2 text-sm text-[#245f48]/80">{description}</p>}
+          {Object.keys(descriptors).length > 0 && <details className="mt-2 text-xs">
+            <summary className="cursor-pointer">Score descriptions</summary>
+            {Object.entries(descriptors).map(([score, text]) => <p key={score}>{score}: {text}</p>)}
+          </details>}
+          {suggestionSupported && <p className="mt-2 text-xs">Automated suggestion - advisory only. {strategyLabel}</p>}
           <div className="mt-2">
             {!suggestionSupported ? (
               <span className="text-sm italic text-[#245f48]/65">
