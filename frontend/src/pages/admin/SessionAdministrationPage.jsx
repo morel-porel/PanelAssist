@@ -174,7 +174,7 @@ function RepeatableRows({
 }) {
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-sm font-semibold text-[#245f48]">{label}</p>
+      {label ? <p className="text-sm font-semibold text-[#245f48]">{label}</p> : null}
       <div className="flex flex-col gap-2">
         {items.map((item, index) => (
           <div className="flex items-center gap-2" key={index}>
@@ -213,6 +213,7 @@ export default function SessionAdministrationPage() {
     user_id: '',
     password: '',
   })
+  const [showAdminPassword, setShowAdminPassword] = useState(false)
   const [loginLoading, setLoginLoading] = useState(false)
   const [form, setForm] = useState(initialForm)
   const [panelistIds, setPanelistIds] = useState([''])
@@ -400,92 +401,172 @@ export default function SessionAdministrationPage() {
     }
   }
 
-  return (
-    <div className="min-h-screen bg-[#F0EFEA] px-6 py-8 text-[#245f48]">
-      <div className="mx-auto flex max-w-3xl flex-col gap-6">
-        <header>
-          <p className="text-xs font-semibold uppercase tracking-wide text-[#2E7D5E]">
-            Admin
-          </p>
-          <h1 className="mt-1 text-2xl font-semibold text-[#245f48]">
-            Administrator Session Setup
-          </h1>
-          <p className="mt-1 text-sm text-[#245f48]/70">
-            Create a defense session and prepare access for panelists.
-          </p>
-        </header>
+  if (!adminUser) {
+    return (
+      <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#2E7D5E] px-6 py-10">
+        <div className="absolute -left-20 top-20 h-64 w-80 rotate-12 rounded-[36%] bg-[#245f48]/50 blur-3xl" />
+        <div className="absolute right-[-4rem] top-[-3rem] h-72 w-96 -rotate-12 rounded-[42%] bg-white/16 blur-3xl" />
+        <div className="absolute left-1/4 top-1/3 h-56 w-80 rotate-6 rounded-[40%] bg-[#0B4C3B]/34 blur-3xl" />
+        <div className="absolute right-10 top-[42%] h-44 w-64 -rotate-12 rounded-[34%] bg-white/14 blur-2xl" />
+        <div className="absolute bottom-24 right-12 h-52 w-72 rotate-6 rounded-[34%] bg-[#0B4C3B]/42 blur-2xl" />
+        <div className="absolute bottom-[-4rem] left-1/4 h-56 w-80 -rotate-6 rounded-[38%] bg-white/12 blur-3xl" />
 
-        <ErrorBanner>{errorMessage}</ErrorBanner>
+        <main className="relative z-10 w-full max-w-md">
+          <div className="mb-8 flex items-center justify-center gap-3 text-white">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-sm font-bold text-[#2E7D5E] shadow-sm">
+              P
+            </div>
+            <p className="text-sm font-bold uppercase tracking-[0.18em]">
+              PanelAssist
+            </p>
+          </div>
 
-        {!adminUser ? (
-          <section className="rounded-lg border border-[#D5D3CC] bg-white p-5">
-            <form className="flex flex-col gap-4" onSubmit={handleAdminLogin}>
-              <TextInput
-                autoComplete="username"
-                label="Admin user ID"
-                onChange={(value) =>
-                  setAdminCredentials((current) => ({
-                    ...current,
-                    user_id: value,
-                  }))
-                }
-                required
-                value={adminCredentials.user_id}
-              />
-              <TextInput
-                autoComplete="current-password"
-                label="Admin password"
-                onChange={(value) =>
-                  setAdminCredentials((current) => ({
-                    ...current,
-                    password: value,
-                  }))
-                }
-                required
-                type="password"
-                value={adminCredentials.password}
-              />
+          <section className="rounded-2xl border border-white/30 bg-white p-6 shadow-[0_24px_70px_rgba(11,76,59,0.34)]">
+            <header className="mb-8">
+              <h1 className="text-2xl font-semibold text-[#245f48]">
+                Admin sign-in
+              </h1>
+            </header>
 
-              <div className="flex justify-end">
-                <button
-                  className={[
-                    'rounded-full px-5 py-2 text-sm font-semibold text-white',
-                    loginLoading
-                      ? 'bg-[#2E7D5E]/55 cursor-not-allowed'
-                      : 'bg-[#2E7D5E] hover:bg-[#245f48]',
-                  ].join(' ')}
-                  disabled={loginLoading}
-                  type="submit"
-                >
-                  {loginLoading ? 'Signing in...' : 'Sign in'}
-                </button>
-              </div>
+            <ErrorBanner>{errorMessage}</ErrorBanner>
+
+            <form className="mt-6 flex flex-col gap-5" onSubmit={handleAdminLogin}>
+              <label className="flex flex-col gap-2">
+                <span className="text-xs font-bold uppercase tracking-[0.16em] text-[#245f48]/70">
+                  Admin user ID
+                </span>
+                <input
+                  autoComplete="username"
+                  className="rounded-md border border-[#D5D3CC] px-3 py-2.5 text-sm font-medium text-[#245f48] outline-none transition focus:border-[#2E7D5E] focus:ring-2 focus:ring-[#2E7D5E]/20"
+                  onChange={(event) =>
+                    setAdminCredentials((current) => ({
+                      ...current,
+                      user_id: event.target.value,
+                    }))
+                  }
+                  required
+                  type="text"
+                  value={adminCredentials.user_id}
+                />
+              </label>
+
+              <label className="flex flex-col gap-2">
+                <span className="text-xs font-bold uppercase tracking-[0.16em] text-[#245f48]/70">
+                  Admin password
+                </span>
+                <div className="relative">
+                  <input
+                    autoComplete="current-password"
+                    className="w-full rounded-md border border-[#D5D3CC] px-3 py-2.5 pr-16 text-sm font-medium text-[#245f48] outline-none transition focus:border-[#2E7D5E] focus:ring-2 focus:ring-[#2E7D5E]/20"
+                    onChange={(event) =>
+                      setAdminCredentials((current) => ({
+                        ...current,
+                        password: event.target.value,
+                      }))
+                    }
+                    required
+                    type={showAdminPassword ? 'text' : 'password'}
+                    value={adminCredentials.password}
+                  />
+                  <button
+                    aria-label={showAdminPassword ? 'Hide password' : 'Show password'}
+                    className="absolute inset-y-0 right-3 flex items-center text-[#2E7D5E] transition hover:text-[#245f48]"
+                    onClick={() => setShowAdminPassword((current) => !current)}
+                    type="button"
+                  >
+                    {showAdminPassword ? (
+                      <svg
+                        aria-hidden="true"
+                        className="h-4 w-4"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth="2"
+                        viewBox="0 0 24 24"
+                      >
+                        <path d="M3 3l18 18" />
+                        <path d="M10.6 10.6a2 2 0 0 0 2.8 2.8" />
+                        <path d="M9.9 4.2A9.6 9.6 0 0 1 12 4c5 0 8.5 4.5 9.5 8a12.4 12.4 0 0 1-2.1 3.7" />
+                        <path d="M6.1 6.1A12.2 12.2 0 0 0 2.5 12c1 3.5 4.5 8 9.5 8a9.7 9.7 0 0 0 4.1-.9" />
+                      </svg>
+                    ) : (
+                      <svg
+                        aria-hidden="true"
+                        className="h-4 w-4"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth="2"
+                        viewBox="0 0 24 24"
+                      >
+                        <path d="M2.5 12c1-3.5 4.5-8 9.5-8s8.5 4.5 9.5 8c-1 3.5-4.5 8-9.5 8s-8.5-4.5-9.5-8Z" />
+                        <circle cx="12" cy="12" r="3" />
+                      </svg>
+                    )}
+                  </button>
+                </div>
+              </label>
+
+              <button
+                className={[
+                  'w-full rounded-full px-5 py-3 text-sm font-semibold text-white transition-colors',
+                  loginLoading
+                    ? 'bg-[#2E7D5E]/55 cursor-not-allowed'
+                    : 'bg-[#2E7D5E] hover:bg-[#245f48]',
+                ].join(' ')}
+                disabled={loginLoading}
+                type="submit"
+              >
+                {loginLoading ? 'Signing in...' : 'Sign in'}
+              </button>
             </form>
           </section>
-        ) : (
-          <>
-            <section className="rounded-lg border border-[#D5D3CC] bg-white p-5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-[#2E7D5E]">
-                    Signed in
-                  </p>
-                  <p className="mt-1 text-sm font-semibold text-[#245f48]">
-                    {adminUser.name}
-                  </p>
-                </div>
-                <button
-                  className="text-xs font-semibold text-red-500"
-                  onClick={handleSignOut}
-                  type="button"
-                >
-                  Sign out
-                </button>
-              </div>
-            </section>
+        </main>
+      </div>
+    )
+  }
 
-            <section className="rounded-lg border border-[#D5D3CC] bg-white p-5">
-              <form className="flex flex-col gap-4" onSubmit={handleCreateSession}>
+  return (
+    <div className="min-h-screen bg-[#F0EFEA] text-base text-[#245f48]">
+      <header className="bg-gradient-to-br from-[#2E7D5E] to-[#245f48] px-6 py-8 text-white">
+        <div className="mx-auto flex w-full max-w-7xl flex-col gap-5">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-white/80">
+              Admin
+            </p>
+            <h1 className="mt-2 text-3xl font-semibold text-white">
+              Session Setup
+            </h1>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/25 pt-4">
+            <p className="text-sm font-semibold text-white/90">
+              Signed in as {adminUser.name}
+            </p>
+            <button
+              className="text-xs font-semibold text-white/85 transition hover:text-white"
+              onClick={handleSignOut}
+              type="button"
+            >
+              Sign out
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-6 py-8">
+        <ErrorBanner>{errorMessage}</ErrorBanner>
+
+        <form className="flex flex-col gap-6" onSubmit={handleCreateSession}>
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start">
+            <div className="flex flex-col gap-6">
+              <section className="overflow-hidden rounded-lg border border-[#D5D3CC] bg-white">
+                <h2 className="bg-[#2E7D5E] px-6 py-3 text-sm font-bold text-white">
+                  Session details
+                </h2>
+                <div className="flex flex-col gap-4 p-6">
                 <TextInput
                   error={fieldErrors.title}
                   label="Session title"
@@ -525,13 +606,19 @@ export default function SessionAdministrationPage() {
                   type="password"
                   value={form.password}
                 />
-                <CriteriaPicker selected={selectedCriteria} onChange={setSelectedCriteria} />
+                </div>
+              </section>
 
+              <section className="overflow-hidden rounded-lg border border-[#D5D3CC] bg-white">
+                <h2 className="bg-[#2E7D5E] px-6 py-3 text-sm font-bold text-white">
+                  Panelists
+                </h2>
+                <div className="p-6">
                 <RepeatableRows
                   addLabel="+ Add Panelist"
                   error={fieldErrors.panelist_ids}
                   items={panelistIds}
-                  label="Panelists"
+                  label=""
                   onAdd={() => addRepeatableRow(setPanelistIds)}
                   onChange={(index, value) =>
                     updateRepeatableRow(
@@ -544,12 +631,19 @@ export default function SessionAdministrationPage() {
                   onRemove={(index) => removeRepeatableRow(setPanelistIds, index)}
                   placeholder="Panelist name (new or existing)"
                 />
+                </div>
+              </section>
 
+              <section className="overflow-hidden rounded-lg border border-[#D5D3CC] bg-white">
+                <h2 className="bg-[#2E7D5E] px-6 py-3 text-sm font-bold text-white">
+                  Students
+                </h2>
+                <div className="p-6">
                 <RepeatableRows
                   addLabel="+ Add Student"
                   error={fieldErrors.student_names}
                   items={studentNames}
-                  label="Students"
+                  label=""
                   onAdd={() => addRepeatableRow(setStudentNames)}
                   onChange={(index, value) =>
                     updateRepeatableRow(
@@ -562,75 +656,80 @@ export default function SessionAdministrationPage() {
                   onRemove={(index) => removeRepeatableRow(setStudentNames, index)}
                   placeholder="Student name"
                 />
-
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  {normalizeList(panelistIds).length === 0 || normalizeList(studentNames).length === 0 ? (
-                    <p className="text-xs font-semibold text-amber-600">
-                      {normalizeList(panelistIds).length === 0 && normalizeList(studentNames).length === 0
-                        ? 'No panelists or students added yet - session will be created without them.'
-                        : normalizeList(panelistIds).length === 0
-                          ? 'No panelists added yet - session will be created without them.'
-                          : 'No students added yet - session will be created without them.'}
-                    </p>
-                  ) : null}
-                  <button
-                    className={[
-                      'rounded-full px-5 py-2 text-sm font-semibold text-white',
-                      !canSubmit || isSubmitting
-                        ? 'bg-[#2E7D5E]/55 cursor-not-allowed'
-                        : 'bg-[#2E7D5E] hover:bg-[#245f48]',
-                    ].join(' ')}
-                    disabled={!canSubmit || isSubmitting}
-                    type="submit"
-                  >
-                    {isSubmitting ? 'Creating...' : 'Create session'}
-                  </button>
                 </div>
-              </form>
-            </section>
-
-            {createdSession ? (
-              <section className="rounded-md border border-[#2E7D5E]/30 bg-[#2E7D5E]/10 px-3 py-2 text-sm font-semibold text-[#2E7D5E]">
-                <div className="grid gap-2">
-                  <p>Session created successfully</p>
-                  <p>Session ID: {createdSession.session_id}</p>
-                  <p>Session code: {createdSession.session_code}</p>
-                  <p>Title: {createdSession.title}</p>
-                  <p>Status: {createdSession.status}</p>
-                  <p>Rubric: {createdSession.rubric_name}</p>
-                  <p>Panelists: {createdSession.panelist_ids.length}</p>
-                  <p>Students: {createdSession.student_names.length}</p>
-                </div>
-
-                <div className="mt-4 flex flex-wrap gap-3">
-                  <Link
-                    className="rounded-full px-5 py-2 text-sm font-semibold text-white bg-[#2E7D5E] hover:bg-[#245f48]"
-                    to={`/admin/upload?session_id=${createdSession.session_id}`}
-                  >
-                    Upload document
-                  </Link>
-                  <Link
-                    className="rounded-full px-5 py-2 text-sm font-semibold text-white bg-[#2E7D5E] hover:bg-[#245f48]"
-                    state={{ session: createdSession }}
-                    to={`/admin/session/${createdSession.session_id}/readiness`}
-                  >
-                    Continue to readiness
-                  </Link>
-                  <button
-                    className="rounded-full px-5 py-2 text-sm font-semibold text-white bg-[#2E7D5E] hover:bg-[#245f48]"
-                    onClick={handleCopySessionCode}
-                    type="button"
-                  >
-                    Copy session code
-                  </button>
-                </div>
-
-                {copyMessage ? <p className="mt-3">{copyMessage}</p> : null}
               </section>
-            ) : null}
-          </>
-        )}
-      </div>
+            </div>
+
+            <CriteriaPicker selected={selectedCriteria} onChange={setSelectedCriteria} />
+          </div>
+
+          <div className="border-t border-[#D5D3CC] pt-5">
+            <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-end">
+              {normalizeList(panelistIds).length === 0 || normalizeList(studentNames).length === 0 ? (
+                <p className="text-xs font-semibold text-amber-600 sm:max-w-md sm:text-right">
+                  {normalizeList(panelistIds).length === 0 && normalizeList(studentNames).length === 0
+                    ? 'No panelists or students added yet - session will be created without them.'
+                    : normalizeList(panelistIds).length === 0
+                      ? 'No panelists added yet - session will be created without them.'
+                      : 'No students added yet - session will be created without them.'}
+                </p>
+              ) : null}
+              <button
+                className={[
+                  'rounded-full px-5 py-2 text-sm font-semibold text-white',
+                  !canSubmit || isSubmitting
+                    ? 'bg-[#2E7D5E]/55 cursor-not-allowed'
+                    : 'bg-[#2E7D5E] hover:bg-[#245f48]',
+                ].join(' ')}
+                disabled={!canSubmit || isSubmitting}
+                type="submit"
+              >
+                {isSubmitting ? 'Creating...' : 'Create session'}
+              </button>
+            </div>
+          </div>
+        </form>
+
+        {createdSession ? (
+          <section className="rounded-md border border-[#2E7D5E]/30 bg-[#2E7D5E]/10 px-3 py-2 text-sm font-semibold text-[#2E7D5E]">
+            <div className="grid gap-2">
+              <p>Session created successfully</p>
+              <p>Session ID: {createdSession.session_id}</p>
+              <p>Session code: {createdSession.session_code}</p>
+              <p>Title: {createdSession.title}</p>
+              <p>Status: {createdSession.status}</p>
+              <p>Rubric: {createdSession.rubric_name}</p>
+              <p>Panelists: {createdSession.panelist_ids.length}</p>
+              <p>Students: {createdSession.student_names.length}</p>
+            </div>
+
+            <div className="mt-4 flex flex-wrap gap-3">
+              <Link
+                className="rounded-full px-5 py-2 text-sm font-semibold text-white bg-[#2E7D5E] hover:bg-[#245f48]"
+                to={`/admin/upload?session_id=${createdSession.session_id}`}
+              >
+                Upload document
+              </Link>
+              <Link
+                className="rounded-full px-5 py-2 text-sm font-semibold text-white bg-[#2E7D5E] hover:bg-[#245f48]"
+                state={{ session: createdSession }}
+                to={`/admin/session/${createdSession.session_id}/readiness`}
+              >
+                Continue to readiness
+              </Link>
+              <button
+                className="rounded-full px-5 py-2 text-sm font-semibold text-white bg-[#2E7D5E] hover:bg-[#245f48]"
+                onClick={handleCopySessionCode}
+                type="button"
+              >
+                Copy session code
+              </button>
+            </div>
+
+            {copyMessage ? <p className="mt-3">{copyMessage}</p> : null}
+          </section>
+        ) : null}
+      </main>
     </div>
   )
 }

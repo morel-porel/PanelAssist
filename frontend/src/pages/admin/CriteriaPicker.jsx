@@ -4,12 +4,14 @@ import RubricEditor from './RubricEditor'
 import { validateRubric, supportsSuggestions, strategyLabels } from '../../utils/rubric'
 import { categories, criterionKey, conflictsWithSelection, toggleCriterion, moveCriterion } from './criterionSelection'
 
-const inputClass = 'mt-1 w-full rounded border border-[#D5D3CC] bg-white p-2 text-sm'
+const inputClass =
+  'mt-1 w-full rounded-md border border-[#D5D3CC] bg-white px-3 py-2 text-sm font-medium text-[#245f48] outline-none transition focus:border-[#2E7D5E] focus:ring-2 focus:ring-[#2E7D5E]/20'
 
 export default function CriteriaPicker({ selected, onChange }) {
   const [library, setLibrary] = useState([])
   const [presets, setPresets] = useState([])
   const [presetCriteria, setPresetCriteria] = useState([])
+  const [selectedPresetId, setSelectedPresetId] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -27,6 +29,7 @@ export default function CriteriaPicker({ selected, onChange }) {
   const applyPreset = (preset) => {
     if (!preset) return
     const criteria = preset.criteria.map((c) => ({ ...c, rubric_id: preset.rubric_id }))
+    setSelectedPresetId(String(preset.rubric_id))
     setPresetCriteria(criteria)
     onChange(criteria)
     setError('')
@@ -44,20 +47,29 @@ export default function CriteriaPicker({ selected, onChange }) {
     } finally { setSaving(false) }
   }
   const available = [...library, ...presetCriteria.filter((c) => !library.some((item) => criterionKey(item) === criterionKey(c)))]
-  return <section className="space-y-4 rounded-lg border border-[#D5D3CC] p-4" aria-label="Assessment criteria">
-    <h2 className="font-semibold">Assessment Criteria</h2>
-    <p className="text-sm">Choose individual criteria across categories. These are project defaults, not an official institutional rubric. Scores use 1–5.</p>
+  return <section className="overflow-hidden rounded-lg border border-[#D5D3CC] bg-white" aria-label="Assessment criteria">
+    <h2 className="bg-[#2E7D5E] px-6 py-3 text-sm font-bold text-white">
+      Assessment Criteria
+    </h2>
+    <div className="space-y-5 p-6">
     <label className="block text-sm">Start from a saved preset (optional)
-      <select className={inputClass} value="" disabled={loading} onChange={(e) => applyPreset(presets.find((p) => p.rubric_id === e.target.value))}>
+      <select className={inputClass} value={selectedPresetId} disabled={loading} onChange={(e) => applyPreset(presets.find((p) => String(p.rubric_id) === e.target.value))}>
         <option value="">Choose a preset to replace the selection</option>
         {presets.map((p) => <option key={p.rubric_id} value={p.rubric_id}>{p.name}</option>)}
       </select>
     </label>
-    <p className="text-xs">Preset changes apply to this new session only. Saved presets stay unchanged.</p>
-    <p role="status" className="font-semibold">Selected criteria: {selected.length}</p>
+    <p
+      role="status"
+      className={[
+        'font-semibold',
+        selected.length === 0 ? 'text-amber-600' : 'text-[#245f48]',
+      ].join(' ')}
+    >
+      Selected criteria: {selected.length}
+    </p>
     {loading && <p role="status">Loading criteria...</p>}
     <div role="region" aria-label="Browse assessment criteria" tabIndex={0}
-      className="max-h-80 space-y-3 overflow-y-auto overscroll-contain rounded border border-[#D5D3CC] p-2 [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-[#2E7D5E] sm:max-h-96">
+      className="max-h-[28rem] space-y-3 overflow-y-auto overscroll-contain rounded border border-[#D5D3CC] p-2 [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-[#2E7D5E] lg:max-h-[34rem]">
     {categories.map((category) => <fieldset key={category} className="min-w-0 space-y-2 rounded border border-[#D5D3CC] p-3">
       <legend className="px-1 text-sm font-semibold">{category}</legend>
       {available.filter((c) => (c.category ?? 'Custom') === category).map((c) => <label key={criterionKey(c)} className="block rounded bg-[#F0EFEA] p-3 text-sm">
@@ -93,5 +105,6 @@ export default function CriteriaPicker({ selected, onChange }) {
     </details>
     <RubricEditor onSaved={(preset) => { setPresets((current) => [...current, preset]); applyPreset(preset) }} />
     {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+    </div>
   </section>
 }
