@@ -93,15 +93,17 @@ export default function CriteriaPicker({ selected, onChange }) {
         <button type="button" aria-label={`Remove ${c.criterion_name}`} onClick={() => onChange(toggleCriterion(selected, c))}>Remove</button>
       </li>)}
     </ol>
-    <details className="rounded border border-[#D5D3CC] p-3">
-      <summary className="cursor-pointer font-semibold">Create custom criterion</summary>
-      <p className="my-2 text-xs">Saved for reuse by your administrator account. Custom criteria are manual-only and cannot be edited or deleted.</p>
-      <fieldset disabled={saving} className="space-y-2">
-        <label className="block">Criterion name<input className={inputClass} maxLength={100} value={draft.criterion_name} onChange={(e) => setDraft({ ...draft, criterion_name: e.target.value })} /></label>
-        <label className="block">Criterion description<textarea className={inputClass} maxLength={2000} value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} /></label>
-        <label className="block">Criterion category<select aria-label="Criterion category" className={inputClass} value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value })}>{categories.map((c) => <option key={c}>{c}</option>)}</select></label>
-        <button type="button" onClick={saveCustom} className="rounded-full bg-[#2E7D5E] px-4 py-2 text-white">{saving ? 'Saving...' : 'Save criterion'}</button>
-      </fieldset>
+    <details className="overflow-hidden rounded-lg border border-[#D5D3CC] bg-white">
+      <summary className="cursor-pointer bg-[#2E7D5E] px-6 py-3 text-sm font-bold text-white marker:text-white">Create custom criterion</summary>
+      <div className="p-5">
+        <p className="my-2 text-xs text-[#245f48]/70">Saved for reuse by your administrator account. Custom criteria are manual-only and cannot be edited or deleted.</p>
+        <fieldset disabled={saving} className="space-y-2">
+          <label className="block">Criterion name<input className={inputClass} maxLength={100} value={draft.criterion_name} onChange={(e) => setDraft({ ...draft, criterion_name: e.target.value })} /></label>
+          <label className="block">Criterion description<textarea className={inputClass} maxLength={2000} value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} /></label>
+          <label className="block">Criterion category<select aria-label="Criterion category" className={inputClass} value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value })}>{categories.map((c) => <option key={c}>{c}</option>)}</select></label>
+          <button type="button" onClick={saveCustom} className="rounded-full bg-[#2E7D5E] px-5 py-2 text-sm font-semibold text-white hover:bg-[#245f48]">{saving ? 'Saving...' : 'Save criterion'}</button>
+        </fieldset>
+      </div>
     </details>
     <RubricEditor onSaved={(preset) => { setPresets((current) => [...current, preset]); applyPreset(preset) }} />
     {error && <p role="alert" className="text-sm text-red-700">{error}</p>}

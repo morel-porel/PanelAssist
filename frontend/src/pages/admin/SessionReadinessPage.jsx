@@ -67,7 +67,9 @@ export default function SessionReadinessPage() {
   const session = state?.session ?? getStoredSession(sessionId)
 
   const [panelists, setPanelists] = useState([])
-  const [issuedCode, setIssuedCode] = useState(null)
+  const [issuedCodes, setIssuedCodes] = useState({})
+  const [codeCopyMessage, setCodeCopyMessage] = useState('')
+  const [copiedPanelistId, setCopiedPanelistId] = useState(null)
   const [issuing, setIssuing] = useState(false)
   const [credentialError, setCredentialError] = useState('')
   const [panelistsLoading, setPanelistsLoading] = useState(false)
@@ -207,16 +209,38 @@ export default function SessionReadinessPage() {
   }, [loadDocumentStatus, loadPanelists, loadReadiness, stopDocumentPolling])
 
   const issueAccessCode = async (panelist) => {
-    if (!window.confirm(`Issue a new private code for ${panelist.name}? Previous codes and new requests using the old sign-in will be rejected.`)) return
+    const replacingCode = Boolean(issuedCodes[panelist.panelist_id])
+    if (
+      replacingCode &&
+      !window.confirm(`Replacing this code for ${panelist.name} will invalidate the previous code. Continue?`)
+    ) return
+
     setIssuing(true)
-    setIssuedCode(null)
     setCredentialError('')
     try {
       const { data } = await api.post(`/api/sessions/${sessionId}/panelists/${panelist.panelist_id}/credential`)
-      setIssuedCode({ name: panelist.name, code: data.access_code })
+      setIssuedCodes((codes) => ({
+        ...codes,
+        [panelist.panelist_id]: data.access_code,
+      }))
+      setCodeCopyMessage('')
+      setCopiedPanelistId(null)
     } catch (error) {
       setCredentialError(getErrorMessage(error, 'Could not issue access code'))
     } finally { setIssuing(false) }
+  }
+
+  const handleCopyAccessCode = async (panelistId) => {
+    const code = issuedCodes[panelistId]
+    if (!code) return
+
+    try {
+      await navigator.clipboard.writeText(code)
+      setCodeCopyMessage('Private access code copied')
+    } catch {
+      setCodeCopyMessage('Could not copy code. Select it and copy manually.')
+    }
+    setCopiedPanelistId(panelistId)
   }
 
   const handleStartSession = async () => {
@@ -300,30 +324,34 @@ export default function SessionReadinessPage() {
   })()
 
   return (
-    <div className="min-h-screen bg-[#F0EFEA] px-6 py-8 text-[#245f48]">
-      <div className="mx-auto flex max-w-4xl flex-col gap-6">
-        <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-[#2E7D5E]">
-              Admin
-            </p>
-            <h1 className="mt-1 text-2xl font-semibold text-[#245f48]">
-              Session readiness
-            </h1>
-            <p className="mt-1 text-sm text-[#245f48]/70">
-              Check setup status before allowing panelists to begin.
-            </p>
+    <div className="min-h-screen bg-[#F0EFEA] text-base text-[#245f48]">
+      <header className="bg-gradient-to-br from-[#2E7D5E] to-[#245f48] px-6 py-8 text-white">
+        <div className="mx-auto flex w-full max-w-7xl flex-col gap-5">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-white/80">
+                Admin
+              </p>
+              <h1 className="mt-2 text-3xl font-semibold text-white">
+                Session Readiness
+              </h1>
+              <p className="mt-1 text-sm text-white/90">
+                Check setup status before allowing panelists to begin.
+              </p>
+            </div>
+            <StatusPill ready={sessionReady} warning={!sessionReady}>
+              {sessionReady ? 'Ready to start' : 'Setup incomplete'}
+            </StatusPill>
           </div>
-          <StatusPill ready={sessionReady} warning={!sessionReady}>
-            {sessionReady ? 'Ready to start' : 'Setup incomplete'}
-          </StatusPill>
-        </header>
+        </div>
+      </header>
 
-        <section className="rounded-lg border border-[#D5D3CC] bg-white p-5">
-          <p className="text-xs font-semibold uppercase tracking-wide text-[#2E7D5E]">
+      <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-6 py-8">
+        <section className="overflow-hidden rounded-lg border border-[#D5D3CC] bg-white">
+          <h2 className="bg-[#2E7D5E] px-6 py-3 text-sm font-bold text-white">
             Session
-          </p>
-          <div className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
+          </h2>
+          <div className="grid gap-2 p-6 text-sm sm:grid-cols-2">
             <p>Session ID: {sessionId}</p>
             <p>Session code: {session?.session_code ?? 'Unavailable'}</p>
             <p>Title: {session?.title ?? 'Unavailable'}</p>
@@ -333,17 +361,17 @@ export default function SessionReadinessPage() {
           </div>
         </section>
 
-        <section className="rounded-lg border border-[#D5D3CC] bg-white p-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-xs font-semibold uppercase tracking-wide text-[#2E7D5E]">
+        <section className="overflow-hidden rounded-lg border border-[#D5D3CC] bg-white">
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-[#2E7D5E] px-6 py-3">
+            <h2 className="text-sm font-bold text-white">
               Readiness checklist
-            </p>
+            </h2>
             <button
               className={[
-                'rounded-full px-5 py-2 text-sm font-semibold text-white',
+                'rounded-full px-5 py-2 text-sm font-semibold',
                 panelistsLoading || documentLoading
-                  ? 'cursor-not-allowed bg-[#2E7D5E]/55'
-                  : 'bg-[#2E7D5E] hover:bg-[#245f48]',
+                  ? 'cursor-not-allowed bg-white/55 text-[#245f48]'
+                  : 'bg-white text-[#245f48] hover:bg-white/90',
               ].join(' ')}
               disabled={panelistsLoading || documentLoading}
               onClick={() => {
@@ -357,7 +385,7 @@ export default function SessionReadinessPage() {
             </button>
           </div>
 
-          <div className="mt-2">
+          <div className="px-6">
             <ChecklistItem
               description={
                 panelistsError ||
@@ -389,37 +417,69 @@ export default function SessionReadinessPage() {
           </div>
         </section>
 
-        <section className="rounded-lg border border-[#D5D3CC] bg-white p-5">
-          <p className="text-xs font-semibold uppercase tracking-wide text-[#2E7D5E]">
+        <section className="overflow-hidden rounded-lg border border-[#D5D3CC] bg-white">
+          <h2 className="bg-[#2E7D5E] px-6 py-3 text-sm font-bold text-white">
             Assigned panelists
-          </p>
-          <p className="mt-2 text-sm">Issue a private code to each panelist and deliver it individually. Existing sessions also require these codes. Codes are shown once and are not saved in this browser.</p>
-          {credentialError && <p role="alert" className="text-red-700">{credentialError}</p>}
-          {issuedCode && <div className="my-3 rounded border border-amber-300 bg-amber-50 p-3">
-            <p>Private code for {issuedCode.name} — copy now and share only with this panelist:</p>
-            <code className="block select-all break-all py-2">{issuedCode.code}</code>
-            <button type="button" onClick={() => setIssuedCode(null)} className="underline">Hide code</button>
-          </div>}
-          <div className="mt-3 grid gap-2 text-sm">
-            {panelists.length > 0 ? (
-              panelists.map((panelist) => (
-                <div
-                  className="rounded-md border border-[#D5D3CC] bg-[#F0EFEA] px-3 py-2"
-                  key={panelist.panelist_id}
-                >
-                  <p className="font-semibold text-[#245f48]">{panelist.name}</p>
-                  <button type="button" disabled={issuing} onClick={() => issueAccessCode(panelist)}
-                    className="my-2 rounded border border-[#2E7D5E] px-3 py-1 text-sm">Issue / replace private access code</button>
-                  <p className="text-xs text-[#245f48]/70">
-                    {panelist.panelist_id}
-                  </p>
-                </div>
-              ))
-            ) : (
-              <p className="text-sm text-[#245f48]/70">
-                {panelistsLoading ? 'Loading panelists...' : 'No panelists assigned yet.'}
-              </p>
-            )}
+          </h2>
+          <div className="p-6">
+            <p className="text-sm">Issue a private code to each panelist and deliver it individually. Existing sessions also require these codes.</p>
+            {credentialError && <p role="alert" className="text-red-700">{credentialError}</p>}
+            <div className="mt-3 grid gap-2 text-sm">
+              {panelists.length > 0 ? (
+                panelists.map((panelist) => (
+                  <div
+                    className="rounded-md border border-[#D5D3CC] bg-[#F0EFEA] px-3 py-2"
+                    key={panelist.panelist_id}
+                  >
+                    <p className="font-semibold text-[#245f48]">{panelist.name}</p>
+                    <button
+                      type="button"
+                      disabled={issuing}
+                      onClick={() => issueAccessCode(panelist)}
+                      className="my-2 rounded border border-[#2E7D5E] px-3 py-1 text-sm"
+                    >
+                      {issuedCodes[panelist.panelist_id]
+                        ? 'Replace private access code'
+                        : 'Issue / replace private access code'}
+                    </button>
+                    {issuedCodes[panelist.panelist_id] && (
+                      <div className="mt-1 rounded border border-amber-300 bg-amber-50 p-3">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-[#2E7D5E]">
+                          Private access code — copy now
+                        </p>
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
+                          <code className="break-all rounded border border-amber-300 bg-white px-2 py-1 font-mono">
+                            {issuedCodes[panelist.panelist_id]}
+                          </code>
+                          <button
+                            type="button"
+                            onClick={() => handleCopyAccessCode(panelist.panelist_id)}
+                            className="rounded border border-[#2E7D5E] px-3 py-1 text-xs font-semibold text-[#245f48] hover:bg-[#2E7D5E]/10"
+                          >
+                            Copy
+                          </button>
+                        </div>
+                        {copiedPanelistId === panelist.panelist_id && codeCopyMessage && (
+                          <p aria-live="polite" className="mt-1 text-xs text-[#245f48]/70">
+                            {codeCopyMessage}
+                          </p>
+                        )}
+                        <p className="mt-2 text-xs text-[#245f48]/70">
+                          Share only with this panelist. This code will not be shown again.
+                        </p>
+                      </div>
+                    )}
+                    <p className="mt-1 font-mono text-[10px] text-[#245f48]/50">
+                      ID: {panelist.panelist_id}
+                    </p>
+                  </div>
+                ))
+              ) : (
+                <p className="text-sm text-[#245f48]/70">
+                  {panelistsLoading ? 'Loading panelists...' : 'No panelists assigned yet.'}
+                </p>
+              )}
+            </div>
           </div>
         </section>
 
@@ -450,7 +510,7 @@ export default function SessionReadinessPage() {
             {lifecycleError}
           </p>
         )}
-      </div>
+      </main>
     </div>
   )
 }

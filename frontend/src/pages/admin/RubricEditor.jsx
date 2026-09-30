@@ -37,13 +37,14 @@ export default function RubricEditor({ onSaved }) {
   }
 
   return (
-    <details className="rounded-lg border border-[#D5D3CC] bg-white p-5">
-      <summary className="cursor-pointer font-semibold text-[#245f48]">Create custom rubric</summary>
-      <p className="my-3 text-sm text-[#245f48]/70">
-        Scores use 1 to 5. Saved rubrics cannot be edited or deleted; create a new rubric for changes.
-        Criteria created here are manual-only. Use the criterion library for supported advisory proxies.
-      </p>
-      <fieldset disabled={saving} className="space-y-3">
+    <details className="overflow-hidden rounded-lg border border-[#D5D3CC] bg-white">
+      <summary className="cursor-pointer bg-[#2E7D5E] px-6 py-3 text-sm font-bold text-white marker:text-white">Create custom rubric</summary>
+      <div className="p-5">
+        <p className="my-3 text-sm text-[#245f48]/70">
+          Scores use 1 to 5. Saved rubrics cannot be edited or deleted; create a new rubric for changes.
+          Criteria created here are manual-only. Use the criterion library for supported advisory proxies.
+        </p>
+        <fieldset disabled={saving} className="space-y-3">
         <label className="block text-sm">Rubric name
           <input className={inputClass} maxLength={255} value={name} onChange={(e) => setName(e.target.value)} />
         </label>
@@ -63,14 +64,15 @@ export default function RubricEditor({ onSaved }) {
             </button>
           </div>
         ))}
-        <button type="button" className="mr-3 text-sm font-semibold text-[#245f48]"
+        <button type="button" className="mr-3 text-sm font-semibold text-[#2E7D5E] hover:text-[#245f48]"
           onClick={() => setCriteria((current) => [...current, newCriterion()])}>+ Add criterion</button>
-        <button type="button" onClick={save} className="rounded-full bg-[#2E7D5E] px-5 py-2 text-sm font-semibold text-white">
+        <button type="button" onClick={save} className="rounded-full bg-[#2E7D5E] px-5 py-2 text-sm font-semibold text-white hover:bg-[#245f48]">
           {saving ? 'Saving...' : 'Save rubric'}
         </button>
-      </fieldset>
-      {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
-      {message && <p role="status" className="mt-3 text-sm text-[#245f48]">{message}</p>}
+        </fieldset>
+        {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
+        {message && <p role="status" className="mt-3 text-sm text-[#245f48]">{message}</p>}
+      </div>
     </details>
   )
 }

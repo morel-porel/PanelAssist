@@ -170,27 +170,45 @@ export default function DocumentUploadPage() {
   }[status]
 
   return (
-      <div className="min-h-screen bg-[#F0EFEA] px-6 py-8 text-[#245f48]">
-        <div className="mx-auto flex max-w-3xl flex-col gap-6">
-          <header>
-            <p className="text-xs font-semibold uppercase tracking-wide text-[#2E7D5E]">
+    <div className="min-h-screen bg-[#F0EFEA] text-base text-[#245f48]">
+      <header className="bg-gradient-to-br from-[#2E7D5E] to-[#245f48] px-6 py-8 text-white">
+        <div className="mx-auto flex w-full max-w-7xl flex-col gap-5">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-white/80">
               Admin
             </p>
-            <h1 className="mt-1 text-2xl font-semibold text-[#245f48]">
+            <h1 className="mt-2 text-3xl font-semibold text-white">
               Upload session documents
             </h1>
-            <p className="mt-1 text-sm text-[#245f48]/70">
+            <p className="mt-1 text-sm text-white/90">
               Each document will be shared across the entire defense session.
             </p>
-          </header>
+          </div>
+        </div>
+      </header>
 
-          <section className="rounded-lg border border-[#D5D3CC] bg-white p-5">
+      <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-6 py-8">
+        {sessionId.trim() && (
+          <Link
+            className="w-fit rounded-full border border-[#2E7D5E] px-5 py-2 text-sm font-semibold text-[#245f48] hover:bg-[#2E7D5E]/10"
+            to={`/admin/session/${sessionId}/readiness`}
+          >
+            Back to readiness checklist
+          </Link>
+        )}
+
+        <section className="overflow-hidden rounded-lg border border-[#D5D3CC] bg-white">
+          <h2 className="bg-[#2E7D5E] px-6 py-3 text-sm font-bold text-white">
+            Upload document
+          </h2>
+          <div className="p-6">
             <div className="flex flex-col gap-4">
               <label className="flex flex-col gap-2 text-sm font-semibold text-[#245f48]">
                 Session ID
                 <input
                     className="rounded-md border border-[#D5D3CC] px-3 py-2 text-sm font-medium text-[#245f48] outline-none transition focus:border-[#2E7D5E] focus:ring-2 focus:ring-[#2E7D5E]/20"
                     onChange={(event) => setSessionId(event.target.value)}
+                    readOnly
                     type="text"
                     value={sessionId}
                 />
@@ -246,21 +264,21 @@ export default function DocumentUploadPage() {
                   </Link>
                 </div>
             ) : null}
-          </section>
+          </div>
+        </section>
 
-          <section className="rounded-lg border border-[#D5D3CC] bg-white p-5">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-[#2E7D5E]">
-                  Session documents
-                </p>
+        <section className="overflow-hidden rounded-lg border border-[#D5D3CC] bg-white">
+          <div className="flex items-center justify-between gap-3 bg-[#2E7D5E] px-6 py-3">
+            <h2 className="text-sm font-bold text-white">Session documents</h2>
+            <span className="rounded-full border border-white/50 bg-white/10 px-3 py-1 text-xs font-semibold text-white">
+              {documents.length} file{documents.length === 1 ? '' : 's'}
+            </span>
+          </div>
+          <div className="p-6">
+            <div>
                 <p className="mt-1 text-sm text-[#245f48]/70">
                   Every upload keeps its own indexing state and source identity.
                 </p>
-              </div>
-              <span className="rounded-full border border-[#D5D3CC] bg-[#F0EFEA] px-3 py-1 text-xs font-semibold">
-                {documents.length} file{documents.length === 1 ? '' : 's'}
-              </span>
             </div>
 
             <div className="mt-4 space-y-2">
@@ -298,8 +316,9 @@ export default function DocumentUploadPage() {
                 )
               })}
             </div>
-          </section>
-        </div>
-      </div>
+          </div>
+        </section>
+      </main>
+    </div>
   )
 }
