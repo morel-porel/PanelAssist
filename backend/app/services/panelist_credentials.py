@@ -6,6 +6,7 @@ import secrets
 from fastapi import HTTPException
 
 from app.models.session import SessionPanelist
+from app.models.session import Session
 
 
 def issue_credential(assignment):
@@ -22,6 +23,12 @@ def credential_matches(assignment, secret):
 
 
 def require_current_panelist_token(db, payload, session_id, panelist_id):
+    session = db.query(Session).filter(
+        Session.session_id == session_id,
+    ).first()
+    if session is None or getattr(session, "status", None) == "Closed":
+        raise HTTPException(401, "Session is closed")
+
     assignment = db.query(SessionPanelist).filter(
         SessionPanelist.session_id == session_id,
         SessionPanelist.panelist_id == panelist_id,

@@ -6,7 +6,14 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-SECRET_KEY = os.getenv("SECRET_KEY", "changeme")
+def _load_secret_key() -> str:
+    secret_key = os.getenv("SECRET_KEY")
+    if not secret_key or secret_key.strip().lower() in {"changeme", "change-me"}:
+        raise RuntimeError("SECRET_KEY must be set to a non-placeholder value")
+    return secret_key
+
+
+SECRET_KEY = _load_secret_key()
 ALGORITHM = os.getenv("ALGORITHM", "HS256")
 ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", 480))
 

@@ -2,7 +2,6 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, String, Text
-from sqlalchemy.dialects.postgresql import UUID
 
 from app.db.database import Base
 
@@ -10,10 +9,10 @@ from app.db.database import Base
 class ScoreSuggestion(Base):
     __tablename__ = "score_suggestions"
 
-    suggestion_id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    session_id = Column(UUID(as_uuid=True), ForeignKey("sessions.session_id"), nullable=False)
-    student_id = Column(UUID(as_uuid=True), ForeignKey("students.student_id"), nullable=False)
-    panelist_id = Column(UUID(as_uuid=True), ForeignKey("users.user_id"), nullable=False)
+    suggestion_id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    session_id = Column(String, ForeignKey("sessions.session_id"), nullable=False)
+    student_id = Column(String, ForeignKey("students.student_id"), nullable=False)
+    panelist_id = Column(String, ForeignKey("users.user_id"), nullable=False)
     criterion_id = Column(String, nullable=False)
     criterion_name = Column(String(100), nullable=False)
     score = Column(Float, nullable=True)
