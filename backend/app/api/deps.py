@@ -35,6 +35,12 @@ def authorize_session_access(
     role = payload.get("role")
     token_session_id = payload.get("session_id")
 
+    if session.status == "Closed" and role != "session_admin":
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session is closed",
+        )
+
     if role == "session_admin":
         authorized = bool(user_id and session.created_by == user_id)
     else:
