@@ -3,7 +3,8 @@ import unittest
 from datetime import date
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
+from fastapi.security import HTTPAuthorizationCredentials
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -13,6 +14,7 @@ from starlette.websockets import WebSocketDisconnect
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.api.routes import consolidation_ws
+from app.api.deps import authorize_session_access
 from app.core.security import create_session_jwt
 from app.db.database import Base
 from app.models.session import Session, SessionPanelist
@@ -104,8 +106,35 @@ class ConsolidationWebSocketAuthorizationTests(unittest.TestCase):
             websocket.close()
 
     def test_rejects_when_session_closed(self):
-        token = self._token("session-a", "assigned")
-        self.assert_rejected(f"/ws/consolidation/session-a?token={token}")
+        token = self._token("session-c", "assigned")
+        session = self.database.query(Session).filter_by(session_id="session-c").one()
+        session.status = "Closed"
+        self.database.commit()
+        self.assert_rejected(f"/ws/consolidation/session-c?token={token}")
+
+    def test_rejects_replayed_token_after_session_close_on_rest(self):
+        token = self._token("session-c", "assigned")
+        credentials = HTTPAuthorizationCredentials(
+            scheme="Bearer",
+            credentials=token,
+        )
+        authorize_session_access(
+            session_id="session-c",
+            credentials=credentials,
+            db=self.database,
+        )
+
+        session = self.database.query(Session).filter_by(session_id="session-c").one()
+        session.status = "Closed"
+        self.database.commit()
+
+        with self.assertRaises(HTTPException) as error:
+            authorize_session_access(
+                session_id="session-c",
+                credentials=credentials,
+                db=self.database,
+            )
+        self.assertEqual(error.exception.status_code, 401)
 
 if __name__ == "__main__":
     unittest.main()

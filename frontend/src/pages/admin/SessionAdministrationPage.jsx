@@ -214,6 +214,7 @@ export default function SessionAdministrationPage() {
     password: '',
   })
   const [showAdminPassword, setShowAdminPassword] = useState(false)
+  const [showJoinPassword, setShowJoinPassword] = useState(false)
   const [loginLoading, setLoginLoading] = useState(false)
   const [form, setForm] = useState(initialForm)
   const [panelistIds, setPanelistIds] = useState([''])
@@ -596,16 +597,29 @@ export default function SessionAdministrationPage() {
                   required
                   value={form.session_code}
                 />
-                <TextInput
-                  autoComplete="new-password"
-                  error={fieldErrors.password}
-                  helperText="Panelists use this to join — not your admin password"
-                  label="Session join password"
-                  onChange={(value) => updateForm('password', value)}
-                  required
-                  type="password"
-                  value={form.password}
-                />
+                <label className="flex flex-col gap-2 text-sm font-semibold text-[#245f48]">
+                  Session join password
+                  <div className="relative">
+                    <input
+                      autoComplete="new-password"
+                      className={`${inputClassName} pr-16`}
+                      onChange={(event) => updateForm('password', event.target.value)}
+                      required
+                      type={showJoinPassword ? 'text' : 'password'}
+                      value={form.password}
+                    />
+                    <button
+                      aria-label={showJoinPassword ? 'Hide session join password' : 'Show session join password'}
+                      className="absolute inset-y-0 right-3 text-xs font-semibold text-[#2E7D5E]"
+                      onClick={() => setShowJoinPassword((current) => !current)}
+                      type="button"
+                    >
+                      {showJoinPassword ? 'Hide' : 'Show'}
+                    </button>
+                  </div>
+                  <HelperText>Panelists use this to join — not your admin password</HelperText>
+                  <FieldError>{fieldErrors.password}</FieldError>
+                </label>
                 </div>
               </section>
 

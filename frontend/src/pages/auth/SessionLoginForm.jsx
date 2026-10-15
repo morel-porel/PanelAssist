@@ -10,6 +10,7 @@ export default function SessionLoginForm() {
   const [password, setPassword] = useState("");
   const [panelistKey, setPanelistKey] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [showPanelistKey, setShowPanelistKey] = useState(false);
   const [panelistSlot, setPanelistSlot] = useState(0);
   const [panelistSlots, setPanelistSlots] = useState([]);
   const [slotsLoading, setSlotsLoading] = useState(false);
@@ -283,9 +284,25 @@ export default function SessionLoginForm() {
 
             <label className="block text-sm font-medium text-[#245f48]">
               Individual panelist access code
-              <input aria-label="Individual panelist access code" type="password" required autoComplete="off"
-                value={panelistKey} onChange={(event) => setPanelistKey(event.target.value)}
-                className="mt-1 w-full rounded-lg border border-[#D5D3CC] p-3" />
+              <div className="relative">
+                <input
+                  aria-label="Individual panelist access code"
+                  type={showPanelistKey ? "text" : "password"}
+                  required
+                  autoComplete="off"
+                  value={panelistKey}
+                  onChange={(event) => setPanelistKey(event.target.value)}
+                  className="mt-1 w-full rounded-lg border border-[#D5D3CC] p-3 pr-16"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPanelistKey((current) => !current)}
+                  aria-label={showPanelistKey ? "Hide panelist access code" : "Show panelist access code"}
+                  className="absolute inset-y-0 right-3 text-xs font-semibold text-[#2E7D5E]"
+                >
+                  {showPanelistKey ? "Hide" : "Show"}
+                </button>
+              </div>
               <span className="mt-1 block text-xs">Get your private code from the session owner. Do not share it.</span>
             </label>
             <button

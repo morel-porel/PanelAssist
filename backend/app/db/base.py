@@ -29,3 +29,4 @@ from app.models.score import PanelistScore, ScoreAuditLog  # noqa: E402, F401
 from app.models.consolidated_score import ConsolidatedScore  # noqa: E402, F401
 from app.models.document import StudentDocument, DocumentChunk  # noqa: E402, F401
 from app.models.retrieval_log import RetrievalLog        # noqa: E402, F401
+from app.models.score_suggestion import ScoreSuggestion  # noqa: E402, F401

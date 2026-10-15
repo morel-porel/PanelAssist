@@ -21,6 +21,7 @@
 | Code state audited | The tech lead verified all 13 validation findings, the Tier 1 list and the 10 document-vs-code mismatches against `dev` (§7, §8) |
 | Decisions made | DOCX upload UI will be fixed; optional upload deferred; multi-document treated as implemented; close-session lockout will be fixed in code, not by editing the SRS (§9) |
 | New deliverable | **STD (Software Test Document)** — template received (§12) |
+| Source documents staged | [VERIFIED] The SRS, SDD, SPMP, both RTM CSVs, and STD template are now present under `docs/` (§11) |
 | SPMP error found | The SPMP says there is no automated frontend test suite. **There is one: 37 passing tests.** SPMP §5.3.4 and §6.2 must be corrected (§11) |
 | Test baseline | Backend: 82 tests, 2 environmental errors (`python-docx` not installed in the audit interpreter). Frontend: 37 pass (§7.4) |
 | Navigation | Reclassified from "not started" to **in progress (partial)** |
@@ -33,7 +34,7 @@ PanelAssist is a web tool that helps faculty panelists during capstone and thesi
 
 State of play:
 1. Capstone 1 MVP is deployed. Capstone 2 validation ran with **13 of a targeted 30** respondents and two adviser consultations.
-2. SRS v1.7, SDD and SPMP were rewritten to match verified code. They were due Sept 19 and are late.
+2. The repository copies currently identify the documents as **SRS v1.7 by Base (September 26, 2026)**, **SDD v2.0 by Leanda (September 28, 2026)**, and **SPMP v1.1 published September 28, 2026**. The SPMP front matter does not identify a single document author. They were due Sept 19 and are late [VERIFIED].
 3. **No product code has merged since the Sept 30 admin-pages merge.** The October commits were documentation only [VERIFIED].
 4. Most validation findings are still not implemented. The freeze is tomorrow, so the plan now is **correctness first, features later** (§10).
 5. The next documentation deliverable is the **STD**, which depends on the code being settled (§12).
@@ -239,11 +240,13 @@ Optional upload (decided), full app-wide navigation component, and all of Tier 2
 | Deliverable | Status | Remaining work |
 |---|---|---|
 | MVP validation set | Drafted | Confirm submitted. Highlights v2 when responses reach 30 and UAT/SUS is analyzed |
-| SRS v1.7 + RTM | Text complete | Fix mismatches 4 and 5. **RTM Traceability tab: 27 of 29 rows still say "TBD" in the SDD Reference column.** Fill from the current SDD, complete Priority / Status % / Owner, embed the RTM in the SRS |
-| SDD | Text updated | Remove or correct `scoring_reports` / `session_events`. Redraw diagrams still showing auto-advance or the four-criteria minimum |
-| SPMP | Nearly ready | **Correct frontend testing claims:** §5.3.4 and §6.2 say "no automated frontend test suite" but 37 tests exist. Also: add Pacio to the org chart, finish the Definitions rows, fix "Mediun" in R-08 (confirm these landed) |
+| [SRS-PanelAssist(1).pdf](./SRS-PanelAssist(1).pdf) | v1.7, Base, September 26, 2026 [VERIFIED] | Fix mismatches 4 and 5. **RTM Traceability tab: 27 of 29 rows still say "TBD" in the SDD Reference column.** Fill from the current SDD, complete Priority / Status % / Owner, embed the RTM in the SRS |
+| [SDD-PanelAssist (4).pdf](./SDD-PanelAssist%20(4).pdf) | v2.0, Leanda, September 28, 2026 [VERIFIED] | Remove or correct `scoring_reports` / `session_events`. Redraw diagrams still showing auto-advance or the four-criteria minimum |
+| [PanelAssist_SPMP.pdf](./PanelAssist_SPMP.pdf) | v1.1, published September 28, 2026; no single author identified in the PDF front matter [VERIFIED] | **Correct frontend testing claims:** §5.3.4 and §6.2 say "no automated frontend test suite" but 37 tests exist. Also: add Pacio to the org chart, finish the Definitions rows, fix "Mediun" in R-08 (confirm these landed) |
+| [PanelAssist_RTM_Requirements_Inventory.csv](./PanelAssist_RTM_Requirements_Inventory.csv) | [VERIFIED] Repository copy staged under `docs/` | Keep requirement status and implementation notes synchronized with verified code |
+| [PanelAssist_RTM_Traceability_Matrix.csv](./PanelAssist_RTM_Traceability_Matrix.csv) | [VERIFIED] Repository copy staged under `docs/` | Fill the 27 unresolved SDD references and preserve the existing STD case IDs |
 | Implementation / Development Reports | Not started | One per sprint |
-| **STD** | **Template received. Not started** | §12 |
+| [STD TEMPLATE.doc.md](./STD%20TEMPLATE.doc.md) | [VERIFIED] Template staged under `docs/`; project-specific STD not started | §12 |
 | Usability Test Results | Not started | SUS, TAM, NASA-TLX, task metrics |
 
 ---
