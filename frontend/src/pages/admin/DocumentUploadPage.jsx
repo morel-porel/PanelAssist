@@ -62,7 +62,12 @@ export default function DocumentUploadPage() {
 
       if (!nextDocuments.some((document) => document.indexing_status === 'pending')) {
         stopPolling()
-        setStatus(nextDocuments.some((document) => document.indexing_status === 'ready') ? 'ready' : 'idle')
+        if (nextDocuments.some((document) => document.indexing_status === 'failed')) {
+          setStatus('error')
+          setErrorMessage('Document indexing failed. See the failed document below for details.')
+        } else {
+          setStatus(nextDocuments.length ? 'ready' : 'idle')
+        }
         return
       }
 
@@ -114,11 +119,8 @@ export default function DocumentUploadPage() {
       return
     }
 
-    if (
-        selectedFile.type !== 'application/pdf' &&
-        !selectedFile.name.toLowerCase().endsWith('.pdf')
-    ) {
-      updateError('File is not a PDF')
+    if (!/\.(pdf|docx)$/i.test(selectedFile.name)) {
+      updateError('Only PDF (.pdf) and Word Document (.docx) files are supported')
       return
     }
 
@@ -215,15 +217,18 @@ export default function DocumentUploadPage() {
               </label>
 
               <label className="flex flex-col gap-2 text-sm font-semibold text-[#245f48]">
-                PDF document
+                PDF or Word document
                 <input
-                    accept=".pdf"
+                    accept=".pdf,.docx"
                     className="rounded-md border border-[#D5D3CC] bg-white px-3 py-2 text-sm font-medium text-[#245f48] file:mr-4 file:rounded-full file:border-0 file:bg-[#2E7D5E] file:px-4 file:py-2 file:text-sm file:font-semibold file:text-white hover:file:bg-[#245f48]"
                     onChange={handleFileChange}
                     type="file"
                 />
               </label>
             </div>
+            <p className="mt-2 text-sm text-[#245f48]/70">
+              Supported formats: PDF (.pdf) and Word Document (.docx). Maximum size: 50MB.
+            </p>
 
             <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
               <div
