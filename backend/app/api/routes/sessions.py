@@ -210,6 +210,14 @@ def close_session(
             detail=f"Only Active sessions can be closed; session is {session.status}",
         )
 
+    panelists = (
+        db.query(SessionPanelist)
+        .filter(SessionPanelist.session_id == session.session_id)
+        .all()
+    )
+    for panelist in panelists:
+        issue_credential(panelist)
+
     session.status = "Closed"
     session.closed_at = datetime.now(timezone.utc)
     db.commit()
