@@ -1,0 +1,28 @@
+Requirement ID,"SRS Reference (Use Cases, Activity Diagrams, Wireframes)","SDD Reference (Class Diagrams, Sequence Diagrams, User Interfaces, Databases)",Implementation Module(s)/Component(s),STD Reference (Test Case IDs),Status
+FR-1.1,"UC-1.1, AD-1.1, WF-1.1",1.1 Live Defense Session Access,backend/app/api/routes/sessions.py; frontend/src/components/SessionLoginForm.jsx; frontend/src/components/StudentSwitcher.jsx,TC-1.1,Merged
+FR-1.2,"UC-1.2, AD-1.2, WF-1.2",1.2 Live Audio Capture and ASR Transcription,backend/app/services/asr_integration_service.py; frontend/src/services/AudioCaptureService.js; backend/app/api/routes/stream.py,TC-1.2,Merged
+FR-1.3,"UC-1.3, AD-1.3, WF-1.3",1.3 Live Defense Session - NLP Scoring & Score Suggestion,backend/app/services/nlp_scoring_engine.py; backend/app/services/scoring_websocket_emitter.py; frontend/src/components/RubricScoringPanel.jsx; frontend/src/components/CriterionRow.jsx,TC-1.3,Merged
+FR-1.4,"UC-1.4, AD-1.4, WF-1.4",1.4 Score Submission & Consolidation,backend/app/api/routes/scores.py; frontend/src/components/ScoreSubmitBar.jsx; frontend/src/components/ScoreConfirmationModal.jsx,TC-1.4,Merged
+FR-2.1,"UC-2.1, AD-2.1, WF-2.1",2.1 Pre-Defense Document Upload and Indexing,backend/app/api/routes/documents.py; backend/app/services/document_indexing.py; frontend/src/components/DocumentUploadPage.jsx,TC-2.1,Merged
+FR-2.2,"UC-2.2, AD-2.2, WF-2.2",2.2 Automated Claim Detection and Document Retrieval,backend/app/services/claim_detection.py; backend/app/services/automatic_claim_retrieval.py; backend/app/services/semantic_retrieval.py; frontend/src/components/DocumentVerificationPanel.jsx,TC-2.2,Merged
+FR-2.3,"UC-2.3, AD-2.3, WF-2.3",2.3 Manual Panelist Verification Query,backend/app/api/routes/documents.py (/query); frontend/src/components/ManualQueryInput.jsx; frontend/src/components/PassageCard.jsx,TC-2.3,Partial
+FR-3.1,"UC-3.1, AD-3.1, WF-3.1",3.1 Real-Time Score Aggregation Dashboard,backend/app/services/score_consolidation.py; backend/app/api/routes/consolidation_ws.py; frontend/src/components/ConsolidationScoreGrid.jsx; frontend/src/components/SubmissionCountBadge.jsx,TC-3.1,Merged
+FR-3.2,"UC-3.2, AD-3.2, WF-3.2",3.2 Scoring Summary Report Generation,backend/app/api/routes/reports.py; frontend/src/components/ReportPage.jsx,TC-3.2,Partial
+FR-4.1,"UC-4.1, AD-4.1, WF-4.1",4.1 Defense Session Creation,backend/app/api/routes/sessions.py; frontend/src/components/SessionAdministrationPage.jsx,TC-4.1,Merged
+FR-4.2,"UC-4.2, AD-4.2, WF-4.2 — NOTE: current Activity Diagram/Wireframe are outdated (still show old 4-criterion minimum, no library picker); flagged for T10",4.2 Rubric Configuration,backend/app/api/routes/rubrics.py; backend/app/services/criterion_library.py; backend/app/models/criterion.py; frontend/src/components/RubricEditor.jsx; frontend/src/components/CriteriaPicker.jsx,TC-4.2,Merged
+FR-4.3,"UC-4.3, AD-4.3, WF-4.3",4.3 Session Start and Panelist Notification,backend/app/api/routes/sessions.py; frontend/src/components/SessionReadinessPage.jsx,TC-4.3,Merged
+NFR-P1,N/A — no dedicated diagram for NFRs,A.1 Performance Design; semantic_retrieval.py,backend/app/services/semantic_retrieval.py,TC-NFR-P1,Merged
+NFR-P2,N/A,A.1 Performance Design; API route handlers,backend/app/api/routes/,TC-NFR-P2,Merged
+NFR-P3,N/A,A.1 Performance Design; score submission routes,backend/app/api/routes/scores.py,TC-NFR-P3,Merged
+NFR-P4,N/A,A.1 Performance Design; concurrent request handling,backend/app/api/; backend/app/services/,TC-NFR-P4,Partial
+NFR-P5,N/A,A.1 Performance Design; document indexing,backend/app/services/document_indexing.py,TC-NFR-P5,Merged
+NFR-S1,N/A,A.2 Security Design; descoped,None (descoped),TC-NFR-S1,Descoped
+NFR-S2,N/A,A.2 Security Design; document_access_gate and authorization dependencies,backend/app/api/deps.py; backend/app/api/routes/documents.py,TC-NFR-S2,Merged
+NFR-S3,N/A,A.2 Security Design; deployment configuration,deployment configuration (not independently verified),TC-NFR-S3,Merged
+NFR-S4,N/A,A.2 Security Design; panelist_credentials.py and sessions.py,backend/app/services/panelist_credentials.py; backend/app/api/routes/sessions.py; backend/app/api/deps.py,TC-NFR-S4,Merged
+NFR-S5,N/A,A.2 Security Design; score_audit_logger.py,backend/app/services/score_audit_logger.py,TC-NFR-S5,Partial
+NFR-R1,N/A,A.3 Reliability Design; deployment/monitoring,deployment/monitoring configuration (not independently verified),TC-NFR-R1,Merged
+NFR-R2,N/A,A.3 Reliability Design; MicrophoneWarningBanner.jsx,frontend/src/components/MicrophoneWarningBanner.jsx,TC-NFR-R2,Merged
+NFR-R3,N/A,A.3 Reliability Design; score submission routes,backend/app/api/routes/scores.py,TC-NFR-R3,Merged
+NFR-R4,N/A,A.3 Reliability Design; sessionStore.js,frontend/src/store/sessionStore.js,TC-NFR-R4,Merged
+NFR-R5,N/A,A.3 Reliability Design; reports.py and ReportPage.jsx,backend/app/api/routes/reports.py; frontend/src/components/ReportPage.jsx,TC-NFR-R5,Partial
