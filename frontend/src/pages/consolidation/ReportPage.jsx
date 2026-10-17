@@ -354,7 +354,7 @@ export default function ReportPage() {
                 className="rounded-full bg-[#2E7D5E] px-5 py-2 text-sm font-semibold text-white hover:bg-[#245f48]"
                 to={`/consolidation/${sessionId}`}
               >
-                Back
+                Back to consolidation
               </Link>
               <button
                 className={[
