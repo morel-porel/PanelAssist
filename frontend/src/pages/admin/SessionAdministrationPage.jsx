@@ -35,21 +35,14 @@ function getStoredAdminUser() {
   const storedUser = sessionStorage.getItem('panelassist_admin_user')
 
   if (!storedUser) {
-    return {
-      user_id: '',
-      name: 'Administrator',
-      role: 'session_admin',
-    }
+    return null
   }
 
   try {
-    return JSON.parse(storedUser)
+    const adminUser = JSON.parse(storedUser)
+    return adminUser?.role === 'session_admin' ? adminUser : null
   } catch {
-    return {
-      user_id: '',
-      name: 'Administrator',
-      role: 'session_admin',
-    }
+    return null
   }
 }
 
