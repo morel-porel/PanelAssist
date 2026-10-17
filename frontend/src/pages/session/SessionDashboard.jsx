@@ -124,6 +124,7 @@ function SessionDashboard() {
   const [scoringSocketLive, setScoringSocketLive] = useState(false)
   const [audioCaptureEnabled, setAudioCaptureEnabled] = useState(false)
   const [audioStatus, setAudioStatus] = useState('Idle')
+  const [fetchedTitle, setFetchedTitle] = useState('')
   const [sessionError, setSessionError] = useState('')
   const [sessionActiveBanner, setSessionActiveBanner] = useState(false)
   const [closing, setClosing] = useState(false)
@@ -171,7 +172,7 @@ function SessionDashboard() {
   const currentStudentId   = getStudentId(currentStudent)
   const currentStudentName = getStudentName(currentStudent)
   const currentStudentSubmitted = hasSubmittedScore(currentStudent, submittedScores)
-  const dashboardTitle = defenseTitle ?? sessionTitle ?? 'Untitled defense'
+  const dashboardTitle = defenseTitle ?? sessionTitle ?? (fetchedTitle || 'Untitled defense')
   const panelistDashboardLabel = panelistName
     ? `${panelistName} Dashboard`
     : 'Panelist Dashboard'
@@ -189,6 +190,7 @@ function SessionDashboard() {
     let cancelled = false
     api.get(`/api/reports/sessions/${sessionId}/summary`).then(({ data }) => {
       if (cancelled) return
+      setFetchedTitle(data.session?.title ?? '')
       for (const student of data.students ?? []) {
         if (!student.details_visible) continue
         const scores = (student.criteria ?? []).map((criterion) => {
@@ -557,9 +559,18 @@ function SessionDashboard() {
         <div className="absolute bottom-24 right-12 h-52 w-72 rotate-6 rounded-[34%] bg-[#0B4C3B]/42 blur-2xl" />
         <div className="absolute bottom-[-4rem] left-1/4 h-56 w-80 -rotate-6 rounded-[38%] bg-white/12 blur-3xl" />
         <div className="relative z-10 flex flex-col gap-3">
-          <p className="text-xs font-bold uppercase tracking-[0.24em] text-white/80">
-            Defense session
-          </p>
+          <div className="flex items-start justify-between">
+            <p className="text-xs font-bold uppercase tracking-[0.24em] text-white/80">
+              Defense session
+            </p>
+            <button
+              className="whitespace-nowrap text-xs font-semibold text-white/85 transition hover:text-white"
+              onClick={handleSignOut}
+              type="button"
+            >
+              Sign out
+            </button>
+          </div>
           <h1 className="truncate text-2xl font-semibold text-white">
             {dashboardTitle}
           </h1>
@@ -570,6 +581,12 @@ function SessionDashboard() {
               </span>
               <span className="rounded-full border border-white/30 bg-white/15 px-3 py-1 text-xs font-semibold text-white">
                 {panelistDashboardLabel}
+              </span>
+              <span className="text-xs font-medium text-white/80">
+                Mic: {audioStatus}
+              </span>
+              <span className="text-xs font-medium text-white/80">
+                Scoring stream: {scoringSocketLive ? 'Live' : 'Closed'}
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -593,13 +610,6 @@ function SessionDashboard() {
                 </button>
               )}
               <button
-                className="whitespace-nowrap rounded-full bg-white px-3 py-1 text-xs font-semibold text-[#245f48] transition hover:bg-white/90 disabled:opacity-50"
-                onClick={handleSignOut}
-                type="button"
-              >
-                Sign out
-              </button>
-              <button
                 className={[
                   'whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold transition-colors',
                   audioCaptureEnabled
@@ -617,7 +627,7 @@ function SessionDashboard() {
         </div>
       </header>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#D5D3CC] bg-white px-6 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#D5D3CC] bg-white px-6 py-2">
         <div className="flex max-w-full flex-wrap items-center gap-2">
           <span className="text-xs font-semibold uppercase tracking-wide text-[#2E7D5E]">
             Now evaluating
@@ -625,14 +635,6 @@ function SessionDashboard() {
           {isActive && <StudentSwitcher />}
           <span className="text-xs font-medium text-[#245f48]/65">
             Active student: {currentStudentName}
-          </span>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 lg:justify-end">
-          <span className="text-xs font-medium text-[#245f48]/65">
-            Mic: {audioStatus}
-          </span>
-          <span className="text-xs font-medium text-[#245f48]/65">
-            Scoring stream: {scoringSocketLive ? 'Live' : 'Closed'}
           </span>
         </div>
       </div>
