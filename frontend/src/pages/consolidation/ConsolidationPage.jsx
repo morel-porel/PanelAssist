@@ -21,10 +21,12 @@ function normalizeStudent(student, index, currentStudentIndex) {
 function ConsolidationPage() {
   const params = useParams()
   const storedSessionId = useSessionStore((state) => state.sessionId)
+  const panelistId = useSessionStore((state) => state.panelistId)
   const studentList = useSessionStore((state) => state.studentList)
   const currentStudentIndex = useSessionStore((state) => state.currentStudentIndex)
 
   const sessionId = params.sessionId ?? storedSessionId
+  const isPanelistViewer = Boolean(panelistId) && storedSessionId === sessionId
   const students = useMemo(
     () => (storedSessionId === sessionId ? studentList : []).map((student, index) => normalizeStudent(student, index, currentStudentIndex)),
     [currentStudentIndex, studentList, storedSessionId, sessionId],
@@ -34,9 +36,17 @@ function ConsolidationPage() {
     <div className="min-h-screen bg-[#F0EFEA] text-[#245f48]">
       {sessionId ? (
         <div className="border-b border-[#D5D3CC] bg-white px-6 py-3">
-          <div className="flex justify-end">
+          <div className="flex items-center justify-between">
+            {isPanelistViewer && (
+              <Link
+                className="rounded-full bg-[#2E7D5E] px-5 py-2 text-sm font-semibold text-white hover:bg-[#245f48]"
+                to={`/session/${sessionId}`}
+              >
+                Back to scoring
+              </Link>
+            )}
             <Link
-              className="rounded-full bg-[#2E7D5E] px-5 py-2 text-sm font-semibold text-white hover:bg-[#245f48]"
+              className="ml-auto rounded-full bg-[#2E7D5E] px-5 py-2 text-sm font-semibold text-white hover:bg-[#245f48]"
               to={`/consolidation/${sessionId}/report`}
             >
               View report

@@ -165,6 +165,7 @@ function SessionDashboard() {
   const sessionStatus           = useSessionStore((s) => s.sessionStatus)
   const setSessionStatus        = useSessionStore((s) => s.setSessionStatus)
   const setSessionMetadata      = useSessionStore((s) => s.setSessionMetadata)
+  const clearSession               = useSessionStore((s) => s.clearSession)
 
   const currentStudent     = studentList[currentStudentIndex]
   const currentStudentId   = getStudentId(currentStudent)
@@ -507,6 +508,13 @@ function SessionDashboard() {
     navigate(`/consolidation/${sessionId}`)
   }, [navigate, sessionId])
 
+  const handleOpenConsolidation = useCallback(() => {
+    if (!sessionId) return
+    if (audioCaptureEnabled && !window.confirm(
+      'Leaving this page will stop the microphone. Continue to consolidation?')) return
+    navigate(`/consolidation/${sessionId}`)
+  }, [audioCaptureEnabled, navigate, sessionId])
+
   const handleCloseSession = useCallback(async () => {
     if (!sessionId || !window.confirm('Close this session and continue to consolidation?')) return
     setClosing(true)
@@ -523,6 +531,15 @@ function SessionDashboard() {
       setClosing(false)
     }
   }, [navigate, sessionId, setSessionStatus])
+
+  const handleSignOut = useCallback(() => {
+    if (!window.confirm('Sign out of this session?')) return
+    stopCapture()
+    sessionStorage.removeItem('jwt_token')
+    sessionStorage.removeItem('jwt')
+    clearSession()
+    navigate('/login', { replace: true })
+  }, [clearSession, navigate])
 
   // ------------------------------------------------------------------
   // Render
@@ -568,6 +585,22 @@ function SessionDashboard() {
                 {closing ? 'Closing...' : 'Close Session'}
               </button>
             )}
+            {isActive && sessionId && (
+              <button
+                className="rounded-full px-3 py-1 text-xs font-semibold text-white bg-[#2E7D5E] hover:bg-[#245f48] transition-colors"
+                onClick={handleOpenConsolidation}
+                type="button"
+              >
+                View consolidation
+              </button>
+            )}
+            <button
+              className="rounded-full px-3 py-1 text-xs font-semibold text-white bg-[#2E7D5E] hover:bg-[#245f48] transition-colors"
+              onClick={handleSignOut}
+              type="button"
+            >
+              Sign out
+            </button>
             <button
               className={[
                 'rounded-full px-3 py-1 text-xs font-semibold text-white transition-colors',
@@ -621,6 +654,15 @@ function SessionDashboard() {
           <p className="mt-2 text-sm text-[#245f48]/70">
             Live transcript, scoring, and document actions are available only while the session is Active.
           </p>
+          {sessionStatus === 'Closed' && sessionId && (
+            <button
+              className="mt-4 rounded-full px-5 py-2 text-sm font-semibold text-white bg-[#2E7D5E] hover:bg-[#245f48]"
+              onClick={() => navigate(`/consolidation/${sessionId}`)}
+              type="button"
+            >
+              View consolidation
+            </button>
+          )}
         </div>
       )}
 
