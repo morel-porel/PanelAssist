@@ -44,9 +44,6 @@ export default function TranscriptPanel({ segments = [] }) {
           <h2 className="text-lg font-semibold text-[#245f48]">
             Live transcript
           </h2>
-          <p className="mt-1 text-sm text-[#245f48]/70">
-            Transcript segments are saved locally during this browser session.
-          </p>
         </div>
         <span className="inline-flex items-center gap-2 rounded-full border border-[#D5D3CC] bg-[#F0EFEA] px-3 py-1 text-sm font-semibold text-[#245f48]">
           <span

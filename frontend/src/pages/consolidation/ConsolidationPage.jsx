@@ -35,24 +35,35 @@ function ConsolidationPage() {
   return (
     <div className="min-h-screen bg-[#F0EFEA] text-[#245f48]">
       {sessionId ? (
-        <div className="border-b border-[#D5D3CC] bg-white px-6 py-3">
-          <div className="flex items-center justify-between">
-            {isPanelistViewer && (
+        <header className="relative overflow-hidden bg-[#2E7D5E] px-6 py-4 text-white print:bg-white print:text-black">
+          <div className="absolute -left-20 top-20 h-64 w-80 rotate-12 rounded-[36%] bg-[#245f48]/50 blur-3xl print:hidden" />
+          <div className="absolute right-[-4rem] top-[-3rem] h-72 w-96 -rotate-12 rounded-[42%] bg-white/16 blur-3xl print:hidden" />
+          <div className="absolute left-1/3 top-1/3 h-56 w-80 rotate-6 rounded-[40%] bg-[#0B4C3B]/34 blur-3xl print:hidden" />
+          <div className="absolute right-10 top-[42%] h-44 w-64 -rotate-12 rounded-[34%] bg-white/14 blur-2xl print:hidden" />
+          <div className="absolute bottom-24 right-12 h-52 w-72 rotate-6 rounded-[34%] bg-[#0B4C3B]/42 blur-2xl print:hidden" />
+          <div className="absolute bottom-[-4rem] left-1/4 h-56 w-80 -rotate-6 rounded-[38%] bg-white/12 blur-3xl print:hidden" />
+          <div className="relative z-10 flex w-full flex-col gap-3">
+            <p className="text-xs font-bold uppercase tracking-[0.24em] text-white/80 print:text-black">
+              Consolidation
+            </p>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/25 pt-3">
+              {isPanelistViewer && (
+                <Link
+                  className="whitespace-nowrap rounded-full bg-white px-5 py-2 text-sm font-semibold text-[#245f48] transition hover:bg-white/90"
+                  to={`/session/${sessionId}`}
+                >
+                  Back to scoring
+                </Link>
+              )}
               <Link
-                className="rounded-full bg-[#2E7D5E] px-5 py-2 text-sm font-semibold text-white hover:bg-[#245f48]"
-                to={`/session/${sessionId}`}
+                className="ml-auto whitespace-nowrap rounded-full bg-white px-5 py-2 text-sm font-semibold text-[#245f48] transition hover:bg-white/90"
+                to={`/consolidation/${sessionId}/report`}
               >
-                Back to scoring
+                View report
               </Link>
-            )}
-            <Link
-              className="ml-auto rounded-full bg-[#2E7D5E] px-5 py-2 text-sm font-semibold text-white hover:bg-[#245f48]"
-              to={`/consolidation/${sessionId}/report`}
-            >
-              View report
-            </Link>
+            </div>
           </div>
-        </div>
+        </header>
       ) : null}
       <ScoreConsolidationDashboard
         key={sessionId}
