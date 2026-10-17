@@ -549,80 +549,93 @@ function SessionDashboard() {
   return (
     <div className="flex h-screen flex-col bg-[#F0EFEA] text-[#245f48]">
       {/* Header */}
-      <header className="flex flex-col gap-4 border-b border-[#D5D3CC] bg-white px-6 py-4 lg:flex-row lg:items-center lg:justify-between">
-        <div className="min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-wide text-[#2E7D5E]">
+      <header className="relative overflow-hidden bg-[#2E7D5E] px-6 py-4 text-white">
+        <div className="absolute -left-20 top-20 h-64 w-80 rotate-12 rounded-[36%] bg-[#245f48]/50 blur-3xl" />
+        <div className="absolute right-[-4rem] top-[-3rem] h-72 w-96 -rotate-12 rounded-[42%] bg-white/16 blur-3xl" />
+        <div className="absolute left-1/3 top-1/3 h-56 w-80 rotate-6 rounded-[40%] bg-[#0B4C3B]/34 blur-3xl" />
+        <div className="absolute right-10 top-[42%] h-44 w-64 -rotate-12 rounded-[34%] bg-white/14 blur-2xl" />
+        <div className="absolute bottom-24 right-12 h-52 w-72 rotate-6 rounded-[34%] bg-[#0B4C3B]/42 blur-2xl" />
+        <div className="absolute bottom-[-4rem] left-1/4 h-56 w-80 -rotate-6 rounded-[38%] bg-white/12 blur-3xl" />
+        <div className="relative z-10 flex flex-col gap-3">
+          <p className="text-xs font-bold uppercase tracking-[0.24em] text-white/80">
             Defense session
           </p>
-          <h1 className="mt-1 truncate text-2xl font-semibold text-[#245f48]">
+          <h1 className="truncate text-2xl font-semibold text-white">
             {dashboardTitle}
           </h1>
-          <span className="mt-2 inline-flex rounded-full border border-[#2E7D5E]/30 bg-[#2E7D5E]/10 px-3 py-1 text-xs font-semibold text-[#2E7D5E]">
-            Status: {sessionStatus ?? 'Loading'}
-          </span>
-          <div className="mt-3 ms-2 inline-flex rounded-md border border-[#D5D3CC] bg-[#F0EFEA] px-3 py-1 text-sm font-semibold text-[#245f48]">
-            {panelistDashboardLabel}
-          </div>
-        </div>
-        <div className="flex flex-col gap-3 lg:items-end">
-          <div className="flex max-w-full flex-col gap-2 lg:items-end">
-            <span className="text-xs font-semibold uppercase tracking-wide text-[#2E7D5E]">
-              Now evaluating
-            </span>
-            {isActive && <StudentSwitcher />}
-            <span className="text-xs font-medium text-[#245f48]/65">
-              Active student: {currentStudentName}
-            </span>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 lg:justify-end">
-            {isActive && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/25 pt-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-full border border-white/30 bg-white/15 px-3 py-1 text-xs font-semibold text-white">
+                Status: {sessionStatus ?? 'Loading'}
+              </span>
+              <span className="rounded-full border border-white/30 bg-white/15 px-3 py-1 text-xs font-semibold text-white">
+                {panelistDashboardLabel}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {isActive && (
+                <button
+                  className="whitespace-nowrap rounded-full bg-white px-3 py-1 text-xs font-semibold text-red-700 transition hover:bg-white/90 disabled:opacity-50"
+                  disabled={closing}
+                  onClick={handleCloseSession}
+                  type="button"
+                >
+                  {closing ? 'Closing...' : 'Close Session'}
+                </button>
+              )}
+              {isActive && sessionId && (
+                <button
+                  className="whitespace-nowrap rounded-full bg-white px-3 py-1 text-xs font-semibold text-[#245f48] transition hover:bg-white/90 disabled:opacity-50"
+                  onClick={handleOpenConsolidation}
+                  type="button"
+                >
+                  View consolidation
+                </button>
+              )}
               <button
-                className="rounded-full border border-red-600 px-3 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
-                disabled={closing}
-                onClick={handleCloseSession}
+                className="whitespace-nowrap rounded-full bg-white px-3 py-1 text-xs font-semibold text-[#245f48] transition hover:bg-white/90 disabled:opacity-50"
+                onClick={handleSignOut}
                 type="button"
               >
-                {closing ? 'Closing...' : 'Close Session'}
+                Sign out
               </button>
-            )}
-            {isActive && sessionId && (
               <button
-                className="rounded-full px-3 py-1 text-xs font-semibold text-white bg-[#2E7D5E] hover:bg-[#245f48] transition-colors"
-                onClick={handleOpenConsolidation}
+                className={[
+                  'whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold transition-colors',
+                  audioCaptureEnabled
+                    ? 'bg-red-600 text-white hover:bg-red-700'
+                    : 'bg-white text-[#245f48] hover:bg-white/90',
+                ].join(' ')}
+                disabled={!isActive}
+                onClick={handleToggleMicrophone}
                 type="button"
               >
-                View consolidation
+                {audioCaptureEnabled ? 'Stop microphone' : 'Start microphone'}
               </button>
-            )}
-            <button
-              className="rounded-full px-3 py-1 text-xs font-semibold text-white bg-[#2E7D5E] hover:bg-[#245f48] transition-colors"
-              onClick={handleSignOut}
-              type="button"
-            >
-              Sign out
-            </button>
-            <button
-              className={[
-                'rounded-full px-3 py-1 text-xs font-semibold text-white transition-colors',
-                audioCaptureEnabled
-                  ? 'bg-red-600 hover:bg-red-700'
-                  : 'bg-[#2E7D5E] hover:bg-[#245f48]',
-              ].join(' ')}
-              disabled={!isActive}
-              onClick={handleToggleMicrophone}
-              type="button"
-            >
-              {audioCaptureEnabled ? 'Stop microphone' : 'Start microphone'}
-            </button>
-            <span className="text-xs font-medium text-[#245f48]/65">
-              Mic: {audioStatus}
-            </span>
-            <span className="text-xs font-medium text-[#245f48]/65">
-              Scoring stream: {scoringSocketLive ? 'Live' : 'Closed'}
-            </span>
+            </div>
           </div>
         </div>
       </header>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#D5D3CC] bg-white px-6 py-3">
+        <div className="flex max-w-full flex-wrap items-center gap-2">
+          <span className="text-xs font-semibold uppercase tracking-wide text-[#2E7D5E]">
+            Now evaluating
+          </span>
+          {isActive && <StudentSwitcher />}
+          <span className="text-xs font-medium text-[#245f48]/65">
+            Active student: {currentStudentName}
+          </span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 lg:justify-end">
+          <span className="text-xs font-medium text-[#245f48]/65">
+            Mic: {audioStatus}
+          </span>
+          <span className="text-xs font-medium text-[#245f48]/65">
+            Scoring stream: {scoringSocketLive ? 'Live' : 'Closed'}
+          </span>
+        </div>
+      </div>
 
       {sessionActiveBanner && (
         <div className="mx-6 mt-4 flex items-center justify-between rounded-lg border border-[#2E7D5E]/30 bg-[#2E7D5E]/10 px-4 py-3 text-sm font-semibold text-[#2E7D5E]">
