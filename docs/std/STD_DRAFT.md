@@ -8,18 +8,18 @@
 
 | Version | Date | Author(s) | Description |
 |---|---|---|---|
-| 1.0 Draft | 2026-10-16 | Tech Lead | Completed test plan and RTM-mapped cases; recorded actual automated suite results and open incidents. Manual staging, acceptance, and usability execution remains outstanding. |
+| 1.1 | 2026-10-17 | Tech Lead | Reconciled source baselines and traceability references with SRS 1.8 and SDD 2.1; automated suite results retained. Manual staging, acceptance, and usability execution remains outstanding. |
 
 ## Table of Contents
 
 1. [Introduction](#1-introduction)
-   1. [System Overview](#11-system-overview)
-   2. [Test Approach](#12-test-approach)
-   3. [Definitions and Acronyms](#13-definitions-and-acronyms)
+1. [System Overview](#11-system-overview)
+2. [Test Approach](#12-test-approach)
+3. [Definitions and Acronyms](#13-definitions-and-acronyms)
 2. [Test Plan](#2-test-plan)
-   1. [Features to be Tested](#21-features-to-be-tested)
-   2. [Features not to be Tested](#22-features-not-to-be-tested)
-   3. [Testing Tools and Environment](#23-testing-tools-and-environment)
+1. [Features to be Tested](#21-features-to-be-tested)
+2. [Features not to be Tested](#22-features-not-to-be-tested)
+3. [Testing Tools and Environment](#23-testing-tools-and-environment)
 3. [Test Cases](#3-test-cases)
 4. [Appendix (Test Logs)](#appendix-test-logs)
 
@@ -27,11 +27,11 @@
 
 ### 1.1 System Overview
 
-[DOC] PanelAssist is a web-based assistive system for faculty panelists conducting capstone and thesis oral defenses. It supports live English transcription, rubric-aligned advisory communication-score suggestions, retrieval of passages from submitted project documents, manual scoring, and multi-panelist score consolidation. The system does not compute, display, or suggest a final grade. AI output is advisory and may be overridden or dismissed by panelists. Access is session-scoped. [VERIFIED] The implementation uses a React/Vite frontend and FastAPI backend with SQLAlchemy/Alembic persistence, PostgreSQL in deployment, streaming ASR, NLP scoring, and document retrieval.
+PanelAssist is a web-based assistive system for faculty panelists conducting capstone and thesis oral defenses. It supports live English transcription, rubric-aligned advisory communication-score suggestions, retrieval of passages from submitted project documents, manual scoring, and multi-panelist score consolidation. The system does not compute, display, or suggest a final grade. AI output is advisory and may be overridden or dismissed by panelists. Access is session-scoped. The implementation uses a React/Vite frontend and FastAPI backend with SQLAlchemy/Alembic persistence, PostgreSQL in deployment, streaming ASR, NLP scoring, and document retrieval.
 
 ### 1.2 Test Approach
 
-[DOC] The test levels follow SPMP §7.2:
+The test levels follow SPMP §7.2:
 
 - **Unit:** backend `unittest` and frontend `npm test` (`node:test`).
 - **Integration:** API, persistence, migration, document indexing/retrieval, authorization, and WebSocket checks using local test fixtures.
@@ -39,7 +39,7 @@
 - **Acceptance:** faculty acceptance scenarios.
 - **Usability:** SUS, TAM, NASA-TLX, task success, and time-on-task.
 
-[VERIFIED] The automated unit/integration suites were run on 2026-10-16 and passed. [NOT VERIFIED] Authenticated staging system tests, faculty acceptance tests, and usability measures have not been executed. The two automated suites do not measure staging performance. Manual scoring and manual document query are required fallback workflows; results and limitations are recorded under TC-1.4 and TC-2.3.
+The automated unit/integration suites were run on 2026-10-16 and passed. Manual staging, faculty acceptance, and usability testing are planned in this document; their results are blank until execution. The automated suites do not measure staging performance. Manual scoring and manual document query are required fallback workflows; see TC-1.4 and TC-2.3.
 
 ### 1.3 Definitions and Acronyms
 
@@ -63,19 +63,19 @@
 
 ### 2.1 Features to be Tested
 
-[VERIFIED] The following implementation areas are present in merged `dev`; this status indicates code presence, not completion of manual staging execution. Requirements with open scope gaps are marked Partial.
+The following implementation areas are present in merged `dev`. This status indicates code presence, not completion of manual staging execution. Requirements with open scope gaps are marked Partial.
 
 | Requirement | Merged feature in scope | Status |
 |---|---|---|
 | FR-1.1 | Panelist authentication, session access, student selection, and password visibility controls | Merged |
 | FR-1.2 | English audio capture and ASR transcription | Merged; latency system test pending |
 | FR-1.3 | Rubric-aligned advisory score suggestions | Merged |
-| FR-1.4 | Manual criterion scoring and submission validation | Merged; missing-criterion UI check pending |
+| FR-1.4 | Manual criterion scoring, optional per-criterion score reasoning, per-student submission state, and confirmation detail | Merged; missing-criterion UI check pending |
 | FR-2.1 | PDF/DOCX upload, indexing, document list, and readiness status | Merged; browser staging and multi-document check pending |
 | FR-2.2 | Automatic claim detection and advisory passage retrieval | Merged |
 | FR-2.3 | Panelist-entered manual document query | Partial against the outage fallback constraint; see INC-003 |
 | FR-3.1 | Per-student multi-panelist score consolidation | Merged; concurrent timing and two-device system checks pending |
-| FR-3.2 | Session summary, CSV export, and browser-native print | Partial: Session Administrator access is verified; a distinct Teacher/Coordinator report path is not implemented (INC-002) |
+| FR-3.2 | Session summary, CSV export, and browser-native print | Partial: Session Administrators have post-close access; a distinct Teacher/Coordinator report path is not implemented (INC-002) |
 | FR-4.1 | Session creation and configuration | Merged |
 | FR-4.2 | Criterion library and custom rubric configuration | Merged |
 | FR-4.3 | Readiness, start, notification banner, and close controls | Merged |
@@ -96,7 +96,7 @@
 
 ### 2.2 Features not to be Tested
 
-[DECISION] These items are deferred, descoped, or outside the Capstone 2 test scope:
+These items are deferred, descoped, or outside the Capstone 2 test scope:
 
 - Optional/deferred document upload: deferred; the current readiness gate requires an indexed document.
 - AES-256 encryption at rest (NFR-S1): permanently descoped by team decision.
@@ -110,36 +110,36 @@
 - AI-generated rationale for score suggestions: deferred; suggestions remain advisory.
 - Responsive live-grading redesign: deferred.
 - Automated speaker diarization: out of scope.
-- Full application navigation: excluded unless the other member's navigation work is verified merged to `dev`; current merge status was not rechecked for this draft.
+- Full application navigation: excluded from this test scope; the navigation owner should add it if the feature is included in the final merged release.
 
-[DECISION] These exclusions do not waive the product constraints: no final grade, advisory AI output, manual scoring and document-query fallback, and session-scoped access.
+These exclusions do not waive the product constraints: no final grade, advisory AI output, manual scoring and document-query fallback, and session-scoped access.
 
 ### 2.3 Testing Tools and Environment
 
 | Item | Value / record |
 |---|---|
-| Operating system | [VERIFIED] Windows on the local test machine. |
-| Python | [VERIFIED] Python 3.13.14. |
-| Backend test framework | [VERIFIED] Python `unittest`; `python -m unittest discover -s tests -p "test_*.py"` from `backend/`. |
-| Node.js | [VERIFIED] v22.20.0. |
-| npm | [VERIFIED] 10.9.3. |
-| Frontend test framework | [VERIFIED] Node `node:test`; `npm test` from `frontend/`. |
-| PostgreSQL | [VERIFIED] `psql` client 18.3 is installed. [NOT VERIFIED] PostgreSQL server version and staging server version were not recorded. Local automated fixtures use SQLite in several tests. |
-| Migration tool | [VERIFIED] Alembic; current head `e84b2d9c610a`. |
-| Document baselines | [VERIFIED] Staged sources identify SRS v1.7 by Base (2026-09-26), SDD v2.0 by Leanda (2026-09-28), and SPMP v1.1 (published 2026-09-28). No later versions were found in the staged source set; do not replace these with assumed versions/authors. |
-| Staging | [DOC] `https://panelassistdev.murielpacio.com`. [VERIFIED] The staging root returned HTTP 200 during the prior audit; authenticated workflows were not exercised. |
-| Browser | [NOT RECORDED] Record browser name and exact version when each system test is run; do not treat an assumed browser version as evidence. |
-| Primary device | [NOT RECORDED] Record OS, model, and browser/version before execution. |
-| Concurrent-panelist devices | [TEST REQUIREMENT] Use two physically separate devices for concurrent tests; record both OS/model/browser versions. A second browser profile alone does not satisfy the two-device condition. |
-| Seeded demo session | [DOC] Session code `DEF-TEST-01`; students Maria Santos and Jose Reyes. Use the approved test environment only. |
-| Sample documents | [VERIFIED] `test_pdf_and_docx_upload_index_and_retrieve` creates a PDF and DOCX fixture in memory (`appendix.pdf`, `research.DOCX`); these are test data, not staging uploads. |
-| Test accounts | Session Administrator, assigned Panelist 1, assigned Panelist 2, unassigned panelist, Teacher/Coordinator (only if an approved account/path exists). Role names only; no passwords, tokens, or secrets are included. |
+| Operating system | Windows on the local test machine. |
+| Python | Python 3.13.14. |
+| Backend test framework | Python `unittest`; `python -m unittest discover -s tests -p "test_*.py"` from `backend/`. |
+| Node.js | v22.20.0. |
+| npm | 10.9.3. |
+| Frontend test framework | Node `node:test`; `npm test` from `frontend/`. |
+| PostgreSQL | Client: `psql` 18.3. Server version: record the version used for staging/system testing. Local automated fixtures use SQLite in several tests. |
+| Migration tool | Alembic; current head `e84b2d9c610a`. |
+| Document baselines | SRS v1.8 by Base (2026-10-15); SDD v2.1 by Casas (2026-10-15); SPMP v1.1 (published 2026-09-28). |
+| Staging | `https://panelassistdev.murielpacio.com`. |
+| Browser | Record browser name and exact version for each system test. |
+| Primary device | Record OS, model, and browser/version before execution. |
+| Concurrent-panelist devices | Use two physically separate devices for concurrent tests; record both OS/model/browser versions. A second browser profile alone does not satisfy the two-device condition. |
+| Seeded demo session | Session code `DEF-TEST-01`; students Maria Santos and Jose Reyes. Use the approved test environment only. |
+| Sample documents | `test_pdf_and_docx_upload_index_and_retrieve` creates PDF and DOCX fixtures in memory (`appendix.pdf`, `research.DOCX`). Prepare separate approved staging copies for manual tests. |
+| Test accounts | Session Administrator, assigned Panelist 1, assigned Panelist 2, unassigned panelist, and Teacher/Coordinator if that role has an approved test path. Use roles only in the STD; never record passwords, tokens, or secrets. |
 
 ## 3. Test Cases
 
 ### 3.0 RTM-derived case inventory
 
-[VERIFIED] Every requirement ID and Test Case ID below matches the current RTM Traceability Matrix `STD Reference` column. The existing RTM has an ID for each of its 27 requirements. The test IDs are retained unchanged.
+Every requirement ID and Test Case ID below matches the current RTM Traceability Matrix `STD Reference` column. The current RTM has an ID for each of its 27 requirements; the existing IDs are retained unchanged.
 
 | ID | Req | Case | Type | Level |
 |---|---|---|---|---|
@@ -229,7 +229,7 @@ Verify suggestions are rubric-aligned and advisory, panelists can override/dismi
 
 #### 3.3.2 Inputs
 
-Approved validated English defense scenarios, expert ground-truth ratings, supported and unsupported rubric criteria, and participating faculty panelists. [NOT VERIFIED] A validated scenario set and ground-truth dataset were not supplied for execution.
+Approved validated English defense scenarios, expert ground-truth ratings, supported and unsupported rubric criteria, and participating faculty panelists. A validated scenario set and ground-truth dataset were not supplied for execution.
 
 #### 3.3.3 Expected Outputs & Pass/Fail Criteria
 
@@ -259,16 +259,17 @@ Active session, assigned panelist, rubric with multiple required criteria, and t
 
 #### 3.4.3 Expected Outputs & Pass/Fail Criteria
 
-Manual score inputs remain usable with no transcript, suggestions, or retrieval results. Submitting with a required criterion missing is blocked, the missing criterion is visibly identified, and no incomplete submission is recorded. A completed session has **zero missing score entries**. Completing all required criteria permits submission. No final grade is computed or displayed and submission does not automatically advance the student.
+Manual score inputs remain usable with no transcript, suggestions, or retrieval results. Submitting with a required criterion missing is blocked, the missing criterion is visibly identified, and no incomplete submission is recorded. A completed session has **zero missing score entries**. Completing all required criteria permits submission. The panelist can enter an optional written reason for a criterion; the confirmation identifies the student and reports the criteria recorded and consolidation handoff. No final grade is computed or displayed and submission does not automatically advance the student.
 
 #### 3.4.4 Test Procedure
 
 1. Disable or disconnect ASR and automatic claim retrieval in the approved test environment; keep the scoring service available.
 2. Open the rubric and manually enter scores for all but one required criterion.
 3. Submit and record the response; verify submission is blocked and the missing criterion is highlighted.
-4. Enter a valid score for the missing criterion and submit again; verify a visible success confirmation.
-5. Confirm the selected student has not changed automatically and no final grade appears.
-6. Restore test services after the run.
+4. Enter a valid score for the missing criterion, add an optional written reason to one criterion, and submit again.
+5. Verify the success confirmation identifies the student, states the recorded criteria count and consolidation handoff, and the optional reason is retained for that criterion.
+6. Confirm the selected student has not changed automatically and no final grade appears.
+7. Restore test services after the run.
 
 **Supporting automated evidence:** `backend/tests/test_custom_rubrics.py` — `test_missing_unknown_duplicate_and_out_of_range_scores_rejected`; `frontend/src/store/sessionStore.test.js` — `manual scoring remains available without transcript or retrieval data`.
 
@@ -349,7 +350,7 @@ With ASR/NLP unavailable but document retrieval operating, a manually entered qu
 6. Attempt a manual query and record the actual response; then enter and submit a manual score.
 7. Compare both results with the expected outputs and log any unmet fallback as an incident. Restore services.
 
-[VERIFIED] Code inspection found the manual-query route calls `SemanticRetrievalEngine.query`; its lexical fallback runs only after FAISS search succeeds with fewer than three results. The route does not catch a retrieval `RuntimeError` or provide a separate manual-search path. The required “manual document query while retrieval is down” behavior is therefore not demonstrated and is recorded as INC-003. No staging outage test has been run.
+Code inspection found the manual-query route calls `SemanticRetrievalEngine.query`; its lexical fallback runs only after FAISS search succeeds with fewer than three results. The route does not catch a retrieval `RuntimeError` or provide a separate manual-search path. The required “manual document query while retrieval is down” behavior is therefore not demonstrated and is recorded as INC-003. No staging outage test has been run.
 
 **Supporting automated evidence:** `backend/tests/test_document_upload_integration.py` — `test_pdf_and_docx_upload_index_and_retrieve`; `backend/tests/test_document_lifecycle.py` — `test_lexical_retrieval_spans_ready_documents_with_source_names`.
 
@@ -396,18 +397,19 @@ Closed test session with submitted and pending criterion cells, Session Administ
 
 #### 3.9.3 Expected Outputs & Pass/Fail Criteria
 
-CSV contains stable headers, per-student criterion scores, and explicit pending state; browser print opens a printable report. After close, the Session Administrator can retrieve summary and CSV. Panelists are rejected. A Teacher/Coordinator pass cannot be recorded unless an implemented authorized path is demonstrated. SRS Tx 3.2 wording must agree with the confirmed role policy.
+CSV contains stable headers, per-student criterion scores, optional panelist explanations when present, and explicit pending state; browser print opens a printable report. After close, the Session Administrator can retrieve summary and CSV. Panelists are rejected. A Teacher/Coordinator pass cannot be recorded unless an implemented authorized path is demonstrated. No output computes, displays, or suggests a final grade.
 
 #### 3.9.4 Test Procedure
 
 1. Close the test session as administrator.
 2. Request `GET /api/reports/sessions/{session_id}/summary` and `GET /api/reports/sessions/{session_id}/csv` as administrator; record status and response.
-3. Download CSV and compare its headers, student rows, criterion values, and pending states with the session.
-4. Open the report page and use the browser’s native Print action; verify print preview contains the report.
-5. Repeat both API requests as panelist; verify closed-session access is rejected.
-6. Attempt the approved Teacher/Coordinator flow if one exists; record “not implemented” rather than substituting administrator access.
+3. Download CSV and compare its headers, student rows, criterion values, optional reasons, and pending states with the session.
+4. Open the report page and use the browser’s native Print action; verify print preview contains the report and any submitted reasons.
+5. Verify the report states it is for reference and contains no final-grade value.
+6. Repeat both API requests as panelist; verify closed-session access is rejected.
+7. Attempt the approved Teacher/Coordinator flow if one exists; record “not implemented” rather than substituting administrator access.
 
-[VERIFIED] Current post-close report test is administrator-only. There is no distinct Teacher/Coordinator authentication/report path in the verified route set. This SRS/code discrepancy is INC-002.
+The post-close report test covers the Session Administrator only. The implemented routes have no distinct Teacher/Coordinator authentication/report path. This SRS/code discrepancy is INC-002.
 
 **Supporting automated evidence:** `backend/tests/test_close_session_lockout.py` — `test_admin_can_read_closed_session_summary_and_csv`; `backend/tests/test_reports.py` — `test_csv_rows_use_stable_headers_and_pending_state`; `frontend/src/pages/consolidation/ReportPage.test.js` — `report page shows pending status for unsubmitted criterion cells`.
 
@@ -607,7 +609,7 @@ Record the explicit disposition of the AES-256 at-rest requirement.
 
 #### 3.18.2 Inputs
 
-[DECISION] Team decision permanently descoping AES-256 encryption at rest.
+Team decision permanently descoping AES-256 encryption at rest.
 
 #### 3.18.3 Expected Outputs & Pass/Fail Criteria
 
@@ -664,7 +666,7 @@ All client/server data transmission uses HTTPS with **TLS 1.2 or higher**. On an
 2. Create a disposable empty local database; run `python -m alembic upgrade head` and `python -m alembic check`.
 3. Run startup checks in isolated processes with `SECRET_KEY` missing, empty, placeholder, and a short non-placeholder value; record exit status and error.
 4. Do not run migration commands against staging or production.
-5. Compare the short-key result against INC-004; the case cannot pass until the minimum-length rule is implemented and verified.
+5. Compare the short-key result against INC-004; the case cannot pass until the minimum-length rule is implemented and the checks pass.
 
 **Supporting automated evidence:** `backend/tests/test_score_suggestion_migration.py` — `test_upgrade_creates_score_suggestions_table` (isolated migration test, not a full empty-database Alembic chain); `backend/tests/test_security_config.py` — `test_secret_key_rejects_missing_and_placeholder_values`.
 
@@ -706,7 +708,7 @@ Two panelist accounts, Session Administrator, one completed test session, audit 
 
 #### 3.22.3 Expected Outputs & Pass/Fail Criteria
 
-Every score submission has the correct UTC timestamp and authenticated panelist identifier. Records are retained for the academic term and visible only to authorized Session Administrator/Teacher roles as the SRS states. Teacher access is not currently verified and is part of INC-002.
+Every score submission has the correct UTC timestamp and authenticated panelist identifier. Records are retained for the academic term and visible only to authorized Session Administrator/Teacher roles as the SRS states. Teacher access is not implemented as a distinct path and is part of INC-002.
 
 #### 3.22.4 Test Procedure
 
@@ -840,37 +842,37 @@ SRS requires the score summary report to be available for Teacher download withi
 
 ### A.1 Log for Test n
 
-[VERIFIED] Full backend and frontend suites were executed on 2026-10-16 against merged `dev` at `f7f79fc`. Manual/system rows are intentionally left without a result until executed in the specified environment.
+Full backend and frontend suites were executed on 2026-10-16 against merged `dev` at `f7f79fc`. Complete a separate row for each manual run after it has been performed; do not fill expected results as actual results.
 
 | Case ID | Date | Tester | Environment | Result | Evidence | Notes |
 |---|---|---|---|---|---|---|
-| TC-1.1 |  |  |  |  |  | Manual system execution pending. |
-| TC-1.2 |  |  |  |  |  | Manual staging latency test pending. |
-| TC-1.3 |  |  |  |  |  | Manual faculty/scenario acceptance execution pending. The automated supporting unit test passed in the full backend suite but does not measure Cohen’s Kappa or the session incompleteness target. |
-| TC-1.4 |  |  |  |  |  | Manual missing-criterion highlight test pending. Automated score rejection and store fallback tests ran in full suites. |
-| TC-2.1 |  |  |  |  |  | Manual staging PDF+DOCX multi-document flow pending. Local fixture test ran in backend suite; not staging evidence. |
+| TC-1.1 | | | | | | Enter actual browser/account-role observations and evidence. |
+| TC-1.2 | | | | | | Enter actual staging transcript and latency observations. |
+| TC-1.3 | | | | | | Enter faculty scenario results, Cohen’s Kappa, and incomplete-criteria rate. |
+| TC-1.4 | | | | | | Enter missing-criterion UI and manual-scoring observations. |
+| TC-2.1 | | | | | | Enter staging PDF/DOCX multi-document upload, status, and retrieval observations. |
 | TC-2.2 | 2026-10-16 | Tech Lead | Windows; Python 3.13.14; backend unittest fixtures | Pass | Full backend run: `Ran 91 tests in 63.566s` / `OK`; `backend/tests/test_automatic_claim_retrieval.py` named tests listed in TC-2.2 | Automated integration fixture. |
-| TC-2.3 |  |  |  |  |  | Manual query/outage tests not run; implementation gap INC-003 identified by code inspection. |
-| TC-3.1 |  |  |  |  |  | Two-device concurrency, timing, and no-auto-advance staging test pending. |
-| TC-3.2 |  |  |  |  |  | CSV/print manual browser test pending; Teacher path gap INC-002. Automated report tests ran in backend/frontend suites. |
-| TC-4.1 |  |  |  |  |  | Manual session-creation system test pending. |
+| TC-2.3 | | | | | | Enter retrieval-enabled query and forced-outage results; compare with INC-003. |
+| TC-3.1 | | | | | | Enter two-device concurrency, timing, privacy, student-isolation, and no-auto-advance observations. |
+| TC-3.2 | | | | | | Enter CSV/print observations and role-specific post-close results; see INC-002. |
+| TC-4.1 | | | | | | Enter session creation and authorization observations. |
 | TC-4.2 | 2026-10-16 | Tech Lead | Windows; Python 3.13.14 and Node v22.20.0; local test suites | Pass | Backend `Ran 91 tests in 63.566s` / `OK`; frontend `# tests 39`, `# pass 39`, `# fail 0` | Automated rubric tests passed. |
 | TC-4.3 | 2026-10-16 | Tech Lead | Windows; Python 3.13.14; backend unittest fixtures | Pass | Full backend run: `Ran 91 tests in 63.566s` / `OK`; `backend/tests/test_session_lifecycle.py` named tests listed in TC-4.3 | Automated readiness/lifecycle tests passed. |
-| TC-NFR-P1 |  |  |  |  |  | Manual timing not measured. |
-| TC-NFR-P2 |  |  |  |  |  | Manual timing not measured. |
-| TC-NFR-P3 |  |  |  |  |  | Two-device submission timing not measured. |
-| TC-NFR-P4 |  |  |  |  |  | Ten-user load test not run. |
-| TC-NFR-P5 |  |  |  |  |  | 50 MB/60-second boundary test not run. |
-| TC-NFR-S1 |  |  |  |  |  | Not run; AES-256 at rest is descoped. |
+| TC-NFR-P1 | | | | | | Enter each query’s result count, relevance, and elapsed seconds. |
+| TC-NFR-P2 | | | | | | Enter each phrase’s microphone-to-display latency. |
+| TC-NFR-P3 | | | | | | Enter two-panelist per-submission and full-completion timings. |
+| TC-NFR-P4 | | | | | | Enter ten-user load, latency, errors, disconnects, and resource observations. |
+| TC-NFR-P5 | | | | | | Enter document type/byte size, ready time, and query result. |
+| TC-NFR-S1 | | | | | | Not run; AES-256 at rest is descoped. |
 | TC-NFR-S2 | 2026-10-16 | Tech Lead | Windows; Python 3.13.14; backend unittest fixtures | Pass | Full backend run: `Ran 91 tests in 63.566s` / `OK`; named authorization tests listed in TC-NFR-S2 | Automated local authorization tests passed. |
-| TC-NFR-S3 |  |  |  |  |  | Staging TLS, clean empty-DB Alembic chain/check, and startup preflight not run; INC-004 remains open. |
+| TC-NFR-S3 | | | | | | Enter TLS protocol, disposable database migration/schema-check results, and startup-key cases; see INC-004. |
 | TC-NFR-S4 | 2026-10-16 | Tech Lead | Windows; Python 3.13.14; SQLite fixtures; FastAPI TestClient | Pass | `python -m unittest discover -s tests -p "test_close_session_lockout.py"`; `Ran 4 tests in 1.469s` / `OK`. Full suite also `Ran 91 tests in 63.566s` / `OK`. | Old-token REST and WebSocket replay are tested in one method; see method names in TC-NFR-S4. |
-| TC-NFR-S5 |  |  |  |  |  | Manual retention/role-access check pending; Teacher access gap INC-002. |
-| TC-NFR-R1 |  |  |  |  |  | Scheduled-session uptime measurement period not supplied. |
-| TC-NFR-R2 |  |  |  |  |  | Timed staging interruption test pending. |
-| TC-NFR-R3 |  |  |  |  |  | Timed staging persistence/confirmation test pending. |
+| TC-NFR-S5 | | | | | | Enter identity/timestamp, retention evidence, and role-access results; see INC-002. |
+| TC-NFR-R1 | | | | | | Enter measurement period, downtime evidence, and calculated uptime. |
+| TC-NFR-R2 | | | | | | Enter interruption detection, warning times for each panelist, and manual score result. |
+| TC-NFR-R3 | | | | | | Enter each submission’s persistence and confirmation latency. |
 | TC-NFR-R4 | 2026-10-16 | Tech Lead | Windows; Node v22.20.0; Node `node:test` | Pass | `npm test`; `# tests 39`, `# pass 39`, `# fail 0`; `frontend/src/store/sessionStore.test.js` | Automated refresh/per-student tests passed. |
-| TC-NFR-R5 |  |  |  |  |  | Teacher-path and ≤30-second timing test pending; INC-002. |
+| TC-NFR-R5 | | | | | | Enter close-to-report timing by role; a missing Teacher route is a failure, not an administrator pass (INC-002). |
 
 ### A.2 Test Results
 
@@ -884,7 +886,7 @@ SRS requires the score summary report to be available for Teacher download withi
 | Usability tests | 0 | 0 | 0 | Not run | SUS/TAM/NASA-TLX/task success/time-on-task execution not supplied. |
 | Descoped NFR-S1 | 0 | 0 | 0 | N/A | Excluded by decision. |
 
-[VERIFIED] The prior count discrepancy is reconciled: baseline 82 + 5 freeze-hardening tests + 4 A1 tests = 91 backend tests. The A1 suite contains four test methods; the first method covers both REST and WebSocket replay. The full backend count is 91, not 88. The A1 four-test count is included in, not added again to, the full 91.
+The prior count discrepancy is reconciled: baseline 82 + 5 freeze-hardening tests + 4 A1 tests = 91 backend tests. The A1 suite contains four test methods; the first method covers both REST and WebSocket replay. The full backend count is 91, not 88. The A1 four-test count is included in, not added again to, the full 91.
 
 | SRS metric | Required target | Measured result |
 |---|---|---|
@@ -907,7 +909,7 @@ SRS requires the score summary report to be available for Teacher download withi
 
 | Incident ID | Case / requirement | Observed defect or gap | Resolution / current status |
 |---|---|---|---|
-| INC-001 | TC-NFR-S4 / NFR-S4 | [VERIFIED] Before A1, an already-issued panelist JWT remained accepted by a protected REST endpoint after close (HTTP 200 instead of expected rejection). | [VERIFIED] Fixed in merged `dev` commit `f7f79fc`: close rotates assigned panelist credentials and authorization rejects closed-session panelists. The A1 focused suite passes 4/4. |
-| INC-002 | TC-3.2, TC-NFR-S5, TC-NFR-R5 / FR-3.2 | [VERIFIED] Current report routes authorize Session Administrators after close; no distinct Teacher/Coordinator authentication/report path was found. The SRS requires Teacher report availability and audit access. | Open requirements/implementation discrepancy. Administrator route is not a Teacher pass. Document owner must confirm role policy and reconcile SRS wording or implement the Teacher path. |
-| INC-003 | TC-2.3 / FR-2.3 and manual-query fallback constraint | [VERIFIED] `backend/app/api/routes/documents.py` calls `SemanticRetrievalEngine.query`; it catches `ValueError` only. FAISS/import/runtime failures are not routed to a separate manual search mechanism. Lexical fallback is inside the retrieval engine after FAISS search succeeds, not after retrieval-engine outage. | Open implementation gap against the requirement that manual document query remain available when retrieval is down. No outage test was run; stage outage behavior remains unverified and must not be marked Pass. |
-| INC-004 | TC-NFR-S3 / A4 secret-key hardening | [VERIFIED] `backend/app/core/security.py::_load_secret_key()` rejects missing/empty and known placeholders, but does not enforce a 32-character minimum. `backend/tests/test_security_config.py::test_secret_key_rejects_missing_and_placeholder_values` accepts a 16-character non-placeholder test value. | Open implementation gap against the A4 requirement. The existing test passing does not prove the minimum-length requirement. Do not deploy based on this STD; fix and retest the minimum-length rule, and independently verify staging/production environment configuration before deployment. |
+| INC-001 | TC-NFR-S4 / NFR-S4 | Before A1, an already-issued panelist JWT remained accepted by a protected REST endpoint after close (HTTP 200 instead of expected rejection). | Fixed in merged `dev` commit `f7f79fc`: close rotates assigned panelist credentials and authorization rejects closed-session panelists. The A1 focused suite passes 4/4. |
+| INC-002 | TC-3.2, TC-NFR-S5, TC-NFR-R5 / FR-3.2 | Current report routes authorize Session Administrators after close; no distinct Teacher/Coordinator authentication/report path was found. The SRS requires Teacher report availability and audit access. | Open requirements/implementation discrepancy. Administrator route is not a Teacher pass. Document owner must confirm role policy and reconcile SRS wording or implement the Teacher path. |
+| INC-003 | TC-2.3 / FR-2.3 and manual-query fallback constraint | `backend/app/api/routes/documents.py` calls `SemanticRetrievalEngine.query`; it catches `ValueError` only. FAISS/import/runtime failures are not routed to a separate manual search mechanism. Lexical fallback is inside the retrieval engine after FAISS search succeeds, not after retrieval-engine outage. | Open implementation gap against the requirement that manual document query remain available when retrieval is down. No outage test was run; staging outage behavior has not been tested and must not be marked Pass. |
+| INC-004 | TC-NFR-S3 / A4 secret-key hardening | `backend/app/core/security.py::_load_secret_key()` rejects missing/empty and known placeholders, but does not enforce a 32-character minimum. `backend/tests/test_security_config.py::test_secret_key_rejects_missing_and_placeholder_values` accepts a 16-character non-placeholder test value. | Open implementation gap against the A4 requirement. The existing test passing does not prove the minimum-length requirement. Do not deploy based on this STD; fix and retest the minimum-length rule, and independently verify staging/production environment configuration before deployment. |
