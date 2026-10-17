@@ -133,6 +133,7 @@ export default function SessionLoginForm() {
         rubricConfig: rubric_config ?? [],
         studentList: student_list ?? [],
       });
+      sessionStorage.removeItem('panelassist_admin_user')
       navigate("/session");
 
     } catch (err) {
