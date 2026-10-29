@@ -1,0 +1,29 @@
+| Req ID | Requirement Name | Source | Module | Design Component (SDD) | Test Case ID |
+|---|---|---|---|---|---|
+| FR-1.1 | Live Defense Session Access | Obj 1.1, 1.2; Sweller et al., 2019 | Module 1 | 1.1 Live Defense Session Access; SessionLoginForm, SessionDashboard, StudentSwitcher, AuthController, SessionRepository | TC-1.1 |
+| FR-1.2 | Live Audio Capture and ASR Transcription | Obj 1.1; Netinant et al., 2026; Laska et al., 2023 | Module 1 | 1.2 Live Audio Capture and ASR Transcription; AudioCaptureService, ASRIntegrationService | TC-1.2 |
+| FR-1.3 | Communication Score Suggestion Generation | Obj 1.1, 1.2; Zou et al., 2023; Weise et al., 2025; Zechner et al., 2009 | Module 1 | 1.3 Communication Score Suggestion Generation; RubricScoringPanel, NLPScoringEngine, ScoringWebSocketEmitter; per-student state map | TC-1.3 |
+| FR-1.4 | Panelist Score Review and Submission | Obj 1.3; Menéndez-Varela & Gregori-Giralt, 2017; RQ1 | Module 1 | 1.4 Panelist Score Review and Submission; ScoreSubmitBar, ScoreConfirmationModal, ScoreSubmissionController; per-student submission state and optional score reasoning | TC-1.4 |
+| FR-2.1 | Pre-Defense Document Upload and Indexing | Obj 2.1; Hambarde & Proença, 2023 | Module 2 | 2.1 Pre-Defense Document Upload and Indexing; DocumentUploadController, DocumentIndexingService | TC-2.1 |
+| FR-2.2 | Automated Claim Detection and Document Retrieval | Obj 2.2, 2.3; Schnitzler et al., 2024; RQ2 | Module 2 | 2.2 Automated Claim Detection and Document Retrieval; ClaimDetectionService, SemanticRetrievalEngine, RetrievalWebSocketEmitter | TC-2.2 |
+| FR-2.3 | Manual Panelist Verification Query | Obj 2.2, 2.3; Hambarde & Proença, 2023 | Module 2 | 2.3 Manual Panelist Verification Query; ManualQueryInput, ManualQueryController, SemanticRetrievalEngine | TC-2.3 |
+| FR-3.1 | Real-Time Score Aggregation Dashboard | Obj 3.1; Menéndez-Varela & Gregori-Giralt, 2017; RQ3 | Module 3 | 3.1 Real-Time Score Aggregation Dashboard; ScoreConsolidationDashboard, ScoreConsolidationEngine, ConsolidationWebSocketEmitter | TC-3.1 |
+| FR-3.2 | Scoring Summary Report Generation | Obj 3.2, 3.3; Limgomolvilas & Sukserm, 2025 | Module 3 | 3.2 Scoring Summary Report Generation; ReportPage, ReportDownloadController | TC-3.2 |
+| FR-4.1 | Defense Session Creation | All modules (prerequisite); Proposal Part 4 — High-Level Workflow | Module 4 | 4.1 Defense Session Creation; CreateSessionForm, SessionCreationController, StudentRegistrationService | TC-4.1 |
+| FR-4.2 | Rubric Configuration | Obj 1.1, 1.2; Menéndez-Varela & Gregori-Giralt, 2017 (rubric specificity → κ ≥ 0.70) | Module 4 | 4.2 Rubric Configuration; RubricConfigController, RubricLibraryService, CriterionLibraryService; minimum one valid criterion | TC-4.2 |
+| FR-4.3 | Session Start and Panelist Notification | Obj 1.1, 2.1, 3.3; Proposal Part 4 — pre-defense workflow | Module 4 | 4.3 Session Start and Panelist Notification; SessionDashboard, SetupChecklist, SessionStartController, SessionCloseController | TC-4.3 |
+| NFR-P1 | Document retrieval response time ≤ 10 seconds | Obj 2.2; Hambarde & Proença, 2023 | Module 2 | A.1.1 NFR-P1 — Document Retrieval ≤ 10 Seconds; SemanticRetrievalEngine | TC-NFR-P1 |
+| NFR-P2 | ASR transcription latency ≤ 3 seconds | Obj 1.1; Netinant et al., 2026; Laska et al., 2023 | Module 1 | A.1.2 NFR-P2 — ASR Transcription Latency ≤ 3 Seconds; ASRIntegrationService | TC-NFR-P2 |
+| NFR-P3 | All panelist scores submitted ≤ 2 minutes per student | Obj 3.3; RQ3 | Module 1, 3 | A.1.3 NFR-P3 — Score Submissions Reflected ≤ 5 Seconds; All Panelists Submit Within ≤ 2 Minutes | TC-NFR-P3 |
+| NFR-P4 | Support min. 10 simultaneous panelist sessions | Proposal Part 3 — Validation Approach | All Modules | A.1.4 NFR-P4 — Support Minimum 10 Simultaneous Panelist Sessions | TC-NFR-P4 |
+| NFR-P5 | Document indexing completes ≤ 60 seconds (≤ 50 MB) | Obj 2.1; Proposal Part 4 | Module 2 | A.1.5 NFR-P5 — Document Indexing ≤ 60 Seconds for Files up to 50 MB | TC-NFR-P5 |
+| NFR-S1 | Document encryption at rest (AES-256), descoped | Proposal Part 5 — security constraints | Module 2, 4 | A.2.1 NFR-S1 — AES-256 Encryption at Rest (Descoped) | TC-NFR-S1 |
+| NFR-S2 | Session-scoped document access control | Proposal Part 5 — security constraints | Module 2, 4 | A.2.2 NFR-S2 — Session-Scoped Document Access Control | TC-NFR-S2 |
+| NFR-S3 | HTTPS TLS 1.2+ for all data transmission | Proposal Part 5; Section 3.1.3 | All Modules | A.2.3 NFR-S3 — HTTPS TLS 1.2+ for All Data Transmission | TC-NFR-S3 |
+| NFR-S4 | Session token invalidation on session close | Proposal Part 5 — security constraints | All Modules | A.2.4 NFR-S4 — Panelist Access Invalidation on Session Close (Credential Rotation) | TC-NFR-S4 |
+| NFR-S5 | Score submission audit log with UTC timestamp | Proposal Part 5 — accountability | Module 1, 3 | A.2.5 NFR-S5 — Score Submission Audit Log with UTC Timestamp; ScoreAuditLogger | TC-NFR-S5 |
+| NFR-R1 | System uptime ≥ 99% during defense sessions | Proposal Part 5 — reliability; Obj 3.3 | All Modules | A.3.1 NFR-R1 — ≥ 99% Uptime During Scheduled Defense Sessions | TC-NFR-R1 |
+| NFR-R2 | ASR interruption warning ≤ 5 seconds | Proposal Part 5 — limitations (ASR dependency) | Module 1 | A.3.2 NFR-R2 — ASR Interruption Warning Displayed Within ≤ 5 Seconds | TC-NFR-R2 |
+| NFR-R3 | Score persisted to DB within ≤ 2 seconds of submission | Obj 3.3; RQ3 | Module 1, 3 | A.3.3 NFR-R3 — Score Persistence and Confirmation Within ≤ 2 Seconds | TC-NFR-R3 |
+| NFR-R4 | Client-side session state persistence on page refresh | Proposal Part 5 — reliability | Module 1 | A.3.4 NFR-R4 — Client-Side Session State Persistence on Refresh or Navigation | TC-NFR-R4 |
+| NFR-R5 | Score summary report available ≤ 30 seconds after session close | Obj 3.2; Proposal Part 4 | Module 3 | A.3.5 NFR-R5 — Summary Report Available Within ≤ 30 Seconds of Session Close | TC-NFR-R5 |
