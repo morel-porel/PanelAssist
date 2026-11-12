@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import api from '../../api/axios'
+import Logo from '../../component/Logo'
 import CriteriaPicker from './CriteriaPicker'
 import { selectionPayload } from './criterionSelection'
 
@@ -407,12 +408,7 @@ export default function SessionAdministrationPage() {
 
         <main className="relative z-10 w-full max-w-md">
           <div className="mb-8 flex items-center justify-center gap-3 text-white">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-sm font-bold text-[#2E7D5E] shadow-sm">
-              P
-            </div>
-            <p className="text-sm font-bold uppercase tracking-[0.18em]">
-              PanelAssist
-            </p>
+            <Logo tone="onDark" className="h-10" />
           </div>
 
           <section className="rounded-2xl border border-white/30 bg-white p-6 shadow-[0_24px_70px_rgba(11,76,59,0.34)]">

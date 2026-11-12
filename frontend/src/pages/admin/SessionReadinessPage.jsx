@@ -492,6 +492,14 @@ export default function SessionReadinessPage() {
           >
             {starting ? 'Starting...' : 'Start Session'}
           </button>
+          {sessionStatus === 'Active' && (
+            <Link
+              className="rounded-full bg-[#2E7D5E] px-5 py-2 text-sm font-semibold text-white hover:bg-[#245f48]"
+              to={`/session/${sessionId}`}
+            >
+              Monitor defense
+            </Link>
+          )}
           <Link
             className="rounded-full bg-[#2E7D5E] px-5 py-2 text-sm font-semibold text-white hover:bg-[#245f48]"
             to={`/admin/upload?session_id=${sessionId}`}

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import api from '../../api/axios'
+import logoWhite from '../../assets/logo-white.png'
+import logoGreen from '../../assets/logo-green.png'
 
 function getErrorMessage(error, fallback) {
   const data = error?.response?.data
@@ -355,9 +357,13 @@ export default function ReportPage() {
         <div className="absolute bottom-24 right-12 h-52 w-72 rotate-6 rounded-[34%] bg-[#0B4C3B]/42 blur-2xl print:hidden" />
         <div className="absolute bottom-[-4rem] left-1/4 h-56 w-80 -rotate-6 rounded-[38%] bg-white/12 blur-3xl print:hidden" />
         <div className="relative z-10 flex w-full flex-col gap-3">
-          <p className="text-xs font-bold uppercase tracking-[0.24em] text-white/80 print:text-black">
-            Report
-          </p>
+          <div className="flex items-center gap-3">
+            <img alt="PanelAssist" className="h-7 w-auto print:hidden" src={logoWhite} />
+            <img alt="PanelAssist" className="hidden h-7 w-auto print:block" src={logoGreen} />
+            <p className="text-xs font-bold uppercase tracking-[0.24em] text-white/80 print:text-black">
+              Report
+            </p>
+          </div>
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/25 pt-3 print:hidden">
             <Link
               className="whitespace-nowrap rounded-full bg-white px-5 py-2 text-sm font-semibold text-[#245f48] transition hover:bg-white/90"
