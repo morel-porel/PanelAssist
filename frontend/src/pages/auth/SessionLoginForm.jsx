@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import axios from "../../api/axios";
 import useSessionStore from "../../store/sessionStore";
+import Logo from '../../component/Logo'
 
 const PANELIST_SLOT_DEBOUNCE_MS = 500;
 
@@ -22,6 +23,8 @@ export default function SessionLoginForm() {
   const slotRequestIdRef = useRef(0);
 
   const navigate = useNavigate();
+  const location = useLocation();
+  const notice = location.state?.notice;
   const setSession = useSessionStore((state) => state.setSessionData);
 
   const loadPanelistSlots = useCallback(async (code = sessionCode) => {
@@ -159,7 +162,7 @@ export default function SessionLoginForm() {
           <div className="absolute bottom-[-4rem] left-1/4 h-56 w-80 -rotate-6 rounded-[38%] bg-white/12 blur-3xl" />
 
           <div className="relative z-10 flex min-h-full w-full flex-col justify-between gap-24">
-            <p className="text-sm font-bold uppercase tracking-[0.18em]">PanelAssist</p>
+            <Logo tone="onDark" className="h-16 max-w-full self-start" />
             <div className="max-w-lg space-y-5">
               <h1 className="text-4xl font-semibold leading-tight sm:text-5xl">
                 Score defenses with confidence.
@@ -173,6 +176,11 @@ export default function SessionLoginForm() {
 
         <main className="flex min-h-[58vh] items-center justify-center bg-white px-5 py-10 sm:px-8 lg:min-h-full lg:px-12">
           <div className="w-full max-w-md">
+            {notice && (
+              <div className="mb-6 rounded-md border border-[#2E7D5E]/30 bg-[#2E7D5E]/10 px-3 py-2 text-center text-sm text-[#2E7D5E]">
+                {notice}
+              </div>
+            )}
             <div className="mb-8">
               <h2 className="text-xs font-bold uppercase tracking-[0.24em] text-[#2E7D5E]">
                 Join session

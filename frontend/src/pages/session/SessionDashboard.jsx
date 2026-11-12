@@ -13,9 +13,28 @@ import MicrophoneWarningBanner from '../../component/ui/MicrophoneWarningBanner'
 
 import { normalizeCriteria } from '../../utils/rubric.js'
 import { hasStudentId } from '../../utils/studentId.js'
+import logoWhite from '../../assets/logo-white.png'
+import { isAdminSession } from '../../utils/adminSession'
 
 function getStoredToken() {
   return sessionStorage.getItem('jwt_token') ?? sessionStorage.getItem('jwt')
+}
+
+function getSessionExitNotice(error) {
+  if (error?.response?.status !== 401) return null
+
+  const detail = error.response.data?.detail
+  if (typeof detail !== 'string') return null
+
+  const normalizedDetail = detail.toLowerCase()
+  if (normalizedDetail.includes('individual panelist access code')) {
+    return 'Your access has ended. Please sign in again.'
+  }
+  if (normalizedDetail.includes('session is closed')) {
+    return 'This session has been closed.'
+  }
+
+  return null
 }
 
 function getStudentId(student) {
@@ -168,6 +187,14 @@ function SessionDashboard() {
   const setSessionMetadata      = useSessionStore((s) => s.setSessionMetadata)
   const clearSession               = useSessionStore((s) => s.clearSession)
 
+  const leaveToLogin = useCallback((message) => {
+    stopCapture()
+    sessionStorage.removeItem('jwt_token')
+    sessionStorage.removeItem('jwt')
+    clearSession()
+    navigate('/login', { replace: true, state: { notice: message } })
+  }, [clearSession, navigate])
+
   const currentStudent     = studentList[currentStudentIndex]
   const currentStudentId   = getStudentId(currentStudent)
   const currentStudentName = getStudentName(currentStudent)
@@ -201,9 +228,13 @@ function SessionDashboard() {
           restoreSubmittedAssessment(student.student_id, scores, criteria)
         }
       }
-    }).catch(() => { /* Consolidation provides retry/error feedback; keep local drafts. */ })
+    }).catch((error) => {
+      if (cancelled) return
+      const notice = getSessionExitNotice(error)
+      if (notice) leaveToLogin(notice)
+    })
     return () => { cancelled = true }
-  }, [sessionId, panelistId, criteria, restoreSubmittedAssessment])
+  }, [sessionId, panelistId, criteria, leaveToLogin, restoreSubmittedAssessment])
 
   // ------------------------------------------------------------------
   // Auth guard
@@ -218,10 +249,17 @@ function SessionDashboard() {
     if (!sessionId || !getStoredToken()) return
     api.get(`/api/sessions/${sessionId}/readiness`)
       .then((response) => setSessionStatus(response.data?.status ?? null))
-      .catch((error) => setSessionError(
-        error?.response?.data?.detail ?? 'Unable to load session status',
-      ))
-  }, [sessionId, setSessionStatus])
+      .catch((error) => {
+        const notice = getSessionExitNotice(error)
+        if (notice) {
+          leaveToLogin(notice)
+          return
+        }
+        setSessionError(
+          error?.response?.data?.detail ?? 'Unable to load session status',
+        )
+      })
+  }, [leaveToLogin, sessionId, setSessionStatus])
 
   useEffect(() => {
     if (!sessionId || !panelistId || panelistName || !getStoredToken()) return
@@ -239,10 +277,15 @@ function SessionDashboard() {
           setSessionMetadata({ panelistName: currentPanelist.name })
         }
       })
-      .catch(() => {
+      .catch((error) => {
+        const notice = getSessionExitNotice(error)
+        if (notice) {
+          leaveToLogin(notice)
+          return
+        }
         // Keep the generic label; the dashboard should never expose raw ids here.
       })
-  }, [panelistId, panelistName, sessionId, setSessionMetadata])
+  }, [leaveToLogin, panelistId, panelistName, sessionId, setSessionMetadata])
 
   useEffect(() => {
     const clearSessionStatusPoll = () => {
@@ -252,7 +295,7 @@ function SessionDashboard() {
       }
     }
 
-    if (!sessionId || !getStoredToken() || sessionStatus === 'Active' || sessionStatus === 'Closed') {
+    if (!sessionId || !getStoredToken() || sessionStatus === 'Closed') {
       clearSessionStatusPoll()
       return undefined
     }
@@ -263,10 +306,15 @@ function SessionDashboard() {
         const nextStatus = response.data?.status ?? null
         setSessionStatus(nextStatus)
 
-        if (nextStatus === 'Active' || nextStatus === 'Closed') {
+        if (nextStatus === 'Closed') {
           clearSessionStatusPoll()
         }
-      } catch {
+      } catch (error) {
+        const notice = getSessionExitNotice(error)
+        if (notice) {
+          leaveToLogin(notice)
+          return
+        }
         // Keep polling; the initial load effect owns the visible error state.
       }
     }, 5000)
@@ -274,7 +322,13 @@ function SessionDashboard() {
     return () => {
       clearSessionStatusPoll()
     }
-  }, [sessionId, sessionStatus, setSessionStatus])
+  }, [leaveToLogin, sessionId, sessionStatus, setSessionStatus])
+
+  useEffect(() => {
+    if (sessionStatus === 'Closed') {
+      leaveToLogin('This session has been closed.')
+    }
+  }, [leaveToLogin, sessionStatus])
 
   useEffect(() => {
     const prevSessionStatus = prevSessionStatusRef.current
@@ -518,21 +572,24 @@ function SessionDashboard() {
   }, [audioCaptureEnabled, navigate, sessionId])
 
   const handleCloseSession = useCallback(async () => {
-    if (!sessionId || !window.confirm('Close this session and continue to consolidation?')) return
+    if (!sessionId || !window.confirm('Close this session? All panelists will be signed out.')) return
     setClosing(true)
     setSessionError('')
     try {
-      const response = await api.post(`/api/sessions/${sessionId}/close`)
-      setSessionStatus(response.data.status)
-      stopCapture()
-      navigate(`/consolidation/${sessionId}`)
+      await api.post(`/api/sessions/${sessionId}/close`)
+      leaveToLogin('This session has been closed.')
     } catch (error) {
+      const notice = getSessionExitNotice(error)
+      if (notice) {
+        leaveToLogin(notice)
+        return
+      }
       const detail = error?.response?.data?.detail
       setSessionError(typeof detail === 'string' ? detail : 'Could not close session')
     } finally {
       setClosing(false)
     }
-  }, [navigate, sessionId, setSessionStatus])
+  }, [leaveToLogin, sessionId])
 
   const handleSignOut = useCallback(() => {
     if (!window.confirm('Sign out of this session?')) return
@@ -560,16 +617,30 @@ function SessionDashboard() {
         <div className="absolute bottom-[-4rem] left-1/4 h-56 w-80 -rotate-6 rounded-[38%] bg-white/12 blur-3xl" />
         <div className="relative z-10 flex flex-col gap-3">
           <div className="flex items-start justify-between">
-            <p className="text-xs font-bold uppercase tracking-[0.24em] text-white/80">
-              Defense session
-            </p>
-            <button
-              className="whitespace-nowrap text-xs font-semibold text-white/85 transition hover:text-white"
-              onClick={handleSignOut}
-              type="button"
-            >
-              Sign out
-            </button>
+            <div className="flex items-center gap-3">
+              <img alt="PanelAssist" className="h-7 w-auto" src={logoWhite} />
+              <p className="text-xs font-bold uppercase tracking-[0.24em] text-white/80">
+                Defense session
+              </p>
+            </div>
+            <div className="flex items-center gap-3">
+              {isAdminSession() && !panelistId && sessionId && (
+                <button
+                  className="whitespace-nowrap text-xs font-semibold text-white/85 transition hover:text-white"
+                  onClick={() => navigate(`/admin/session/${sessionId}/readiness`)}
+                  type="button"
+                >
+                  Back to session readiness
+                </button>
+              )}
+              <button
+                className="whitespace-nowrap text-xs font-semibold text-white/85 transition hover:text-white"
+                onClick={handleSignOut}
+                type="button"
+              >
+                Sign out
+              </button>
+            </div>
           </div>
           <h1 className="truncate text-2xl font-semibold text-white">
             {dashboardTitle}
@@ -669,15 +740,6 @@ function SessionDashboard() {
           <p className="mt-2 text-sm text-[#245f48]/70">
             Live transcript, scoring, and document actions are available only while the session is Active.
           </p>
-          {sessionStatus === 'Closed' && sessionId && (
-            <button
-              className="mt-4 rounded-full px-5 py-2 text-sm font-semibold text-white bg-[#2E7D5E] hover:bg-[#245f48]"
-              onClick={() => navigate(`/consolidation/${sessionId}`)}
-              type="button"
-            >
-              View consolidation
-            </button>
-          )}
         </div>
       )}
 
